@@ -1,0 +1,787 @@
+# Amber Reach — Design and Implementation Notes
+
+## 1. What this game is
+
+Amber Reach: Survey of the Far Sector is a single-player space
+exploration game that runs in a desktop browser. It is drawn on one
+1280×720 canvas with the plain Canvas 2D API. There is no game engine,
+no third-party library, and no network traffic: the whole game is a
+folder of static files (`game/index.html` plus twelve JavaScript ES
+modules under `game/src/`) that a browser can open offline.
+
+The player commands a small survey ship, the SSV Kestrel-9, sent into
+an uncharted stretch of space called the Amber Reach. The Reach holds
+26 star systems. Somewhere among them, five artefacts known as Amber
+Fragments are buried on outlying worlds, and at the far edge of the
+chart sits the source of a repeating signal. The expedition has 120
+days. To succeed, the player must recover all five fragments and then
+reach the Signal Source before the window closes.
+
+Everything the player does costs something. Flying between systems
+burns fuel and consumes days. Landing on a planet and driving the
+rover to survey sites takes a day and fills the cargo hold with
+samples that are only worth credits once they are sold at a station.
+Stations sell fuel, hull repairs, and six permanent ship upgrades.
+Voyages sometimes go wrong: solar storms and debris drifts damage the
+hull, while derelict freighters and comet crossings can refill the
+tanks or the purse. Every notable event is written into a discovery
+log that sits on screen at all times, so the player's own history
+becomes the planning document for the next leg of the journey.
+
+The design goal was density of meaningful decisions per minute of
+play. At any moment the screen shows the ship's fuel, hull, credits,
+day count, cargo, fragment count, and charting progress, plus the
+mission objectives, the cost of the route currently plotted, and the
+log of everything found so far. The player should never have to
+guess what a choice costs or what remains to be done.
+
+## 2. Premise and fiction
+
+The fiction is deliberately spare, because the game has no dialogue
+trees and no characters to animate. A survey service has dispatched
+one ship to a sector that older charts leave blank. The sector is
+called the Amber Reach after the colour of the signal that first
+drew attention to it: a slow, repeating pulse in amber light that
+predates every chart in the service's archive.
+
+The Kestrel-9 is not a warship and not a freighter. It is a
+prospecting vessel with a rover in its hold, a modest fuel tank, and
+a captain whose orders fit on one card: chart the Reach, survey what
+looks valuable, recover the five Amber Fragments that earlier probes
+detected, and find where the pulse comes from. The fragments are
+treated as physical objects — resonating shards that hum at the
+signal's pitch when a scanner passes over the world that hides them.
+
+The worldbuilding is carried by names and one-line descriptions
+rather than by exposition. The 26 systems have names like Vesper
+Gate, Kestrel Deep, Lantern Fall, Cinder Veil, and Umbral Post. The
+eight named discoveries — among them a sunken colony ship with its
+lights still on, a freestanding door in vacuum that is warm to the
+touch, and a library of pressed-salt books in no known language —
+are written as log entries, the way a real survey captain would
+record them. Each discovery is a small mystery with no explanation
+attached, which suits a game about looking at things rather than
+fighting them.
+
+The tone is quiet and slightly melancholic. There is no combat, no
+enemy, and no rival captain. The opposition is distance, weather,
+and the calendar. That choice keeps the interface honest: the game
+is about route planning under scarcity, and the fiction supports
+exactly that.
+
+## 3. The sector: seeded generation
+
+The entire sector is generated from a single integer seed by
+`generateSector` in `sector.js`. Nothing about the Reach is
+hand-placed except the home system and the signal's home. Given the
+same seed, every run produces the same chart, the same worlds, the
+same hidden fragments, and the same discoveries. The default seed
+is 7, and the page accepts a `?seed=` query parameter so a player
+can replay a known sector or try a fresh one.
+
+### 3.1 The random stream
+
+All randomness in the game flows from one generator created by
+`makeRng` in `rng.js`. It is a small integer generator in the
+mulberry32 family: the state advances by a fixed odd constant, then
+passes through two multiply-xor mixing rounds before being scaled
+into the range [0, 1). The helpers built on it are `range` for
+floats in an interval, `intRange` for inclusive integers, `pick`
+for choosing from a list, `shuffled` for a Fisher–Yates shuffle of a
+copy, and `chance` for a probability test. Because there is exactly
+one stream, the order in which systems, planets, sites, and special
+hosts are drawn is part of the game's definition — change the order
+and every seed produces a different Reach.
+
+### 3.2 Laying out 26 systems
+
+The 26 system names from `config.js` are shuffled with the seeded
+stream, then placed around the chart rectangle (x 70, y 90, width
+760, height 540 in canvas pixels). Placement uses a spiral: each
+system gets an angle proportional to its index and a ring radius
+derived from the golden-ratio conjugate (index × 0.618, fractional
+part), which spreads the points fairly evenly without a visible
+grid. A small random jitter of up to ±28 px horizontally and ±22 px
+vertically keeps the chart from looking mechanical. Two systems
+are then forced: index 0 becomes Vesper Gate, the home system,
+which always has a station and starts charted; the last system in
+the list becomes the Signal Source, renamed and flagged so the
+renderer can draw its pulsing ring.
+
+### 3.3 Worlds
+
+Each system receives between one and four planets. A planet's kind
+is drawn from eight possibilities, each with its own colour, a
+named yield (what the world is good for), and a hazard class from
+1 to 3:
+
+- Ocean worlds yield water ice, hazard 1.
+- Desert worlds yield silicates, hazard 1.
+- Ice worlds yield methane, hazard 2.
+- Jungle worlds yield biomass, hazard 2.
+- Volcanic worlds yield rare metals, hazard 3.
+- Crystal worlds yield resonant crystal, hazard 2.
+- Gas giants yield helium-3, hazard 1.
+- Ruined worlds yield artifacts, hazard 3.
+
+Planets are named with Roman numerals (I, II, III, IV) after their
+system, given a radius between 14 and 30, an orbit radius that
+grows with their position in the system, and a random orbital
+phase so the in-system view looks alive. At seed 7 the Reach
+contains 71 worlds; the count varies a little by seed, always in
+the sixties or low seventies.
+
+Each system also rolls an 18% chance of hosting a station. At seed
+7 four systems have stations, including Vesper Gate. Stations are
+the only places where cargo can be sold, fuel bought, hull
+repaired, and upgrades fitted, so their placement shapes every
+expedition route.
+
+### 3.4 Survey sites
+
+Every planet carries between one and three survey sites, scattered
+at normalized surface coordinates. A site's kind is drawn from
+eight possibilities. Most sites produce a sample worth a fixed
+number of credits when sold: a geyser field's mineral sample is
+worth 18, an alien grove's xenobotany cutting 24, an old beacon's
+signal log 30, a thermal vent's isotope sample 38, a derelict
+wreck's salvaged parts 42, crystal spires' resonant crystal 55,
+and an amber ruin's etched tablet 65. The eighth kind, a supply
+cache, produces no sample but loads 22 units of fuel directly into
+the ship's tanks. At seed 7 there are 144 sites across the Reach,
+so a thorough captain will never run out of things to collect —
+the constraint is always cargo space and time, not content.
+
+### 3.5 Hiding the specials
+
+Fragments and discoveries are hidden only on worlds in systems
+with an index greater than 4, which guarantees the player must
+travel outward rather than finding everything near home. Five
+fragment hosts are chosen by shuffling the eligible planet list
+and taking the first five; eight discovery hosts are chosen the
+same way from a separate shuffle. At seed 7 the fragments lie on
+Tessell IV, Halcyon I, Tern I, Vigil III, and Sorrel III. The
+discoveries at seed 7 are the Glass Garden, the Choir of Static,
+and the Ninth Door (all in the Tern system), the Amber Signal at
+Amber Shoal, the Comet Reef at Sorrel, the Salt Library at Ostra,
+the Sunken Ark at Marn Hollow, and the Widow Star at Quill. These
+placements are seed-dependent; the document records the default
+seed's layout because that is the sector most players will meet.
+
+## 4. The star chart and route plotting
+
+The chart is the game's main screen. It shows every system as a
+glowing point with a name label once charted (uncharted systems
+show a question mark), a faint graticule behind them, the player's
+ship, and — when the current system is selected — that system's
+planets orbiting their star in the lower part of the chart area.
+The right-hand panel carries the objectives, the navigation
+readout, and the discovery log, so planning and history share one
+view.
+
+Route plotting is mouse-driven. Clicking a system within a 26-pixel
+pick radius selects it as the destination. The game immediately
+prices the leg: distance is the straight-line pixel distance
+between the two systems divided by ten, fuel cost is that distance
+times 0.55 (rounded up to the nearest tenth), and the travel time
+is the distance times 0.9, rounded up to whole days. If the ship
+carries the ion drive upgrade, the fuel figure is multiplied by
+0.75 before rounding. The plotted route is drawn as a dashed line
+with its price written at the midpoint — amber when the ship can
+afford it, red when it cannot, with a warning buzz and a red
+readout in the navigation panel if the tanks are too dry. Pressing
+Enter engages the drive.
+
+Two design points matter here. First, the price is always visible
+before commitment; there is no hidden cost and no surprise on
+arrival. Second, affordability is judged on fuel alone. The
+calendar is the player's problem to watch: a leg that lands after
+day 120 is legal to plot, and the expedition simply ends when the
+day counter passes the limit. That asymmetry is intentional — fuel
+is a hard physical constraint, while the deadline is a mission
+constraint the HUD keeps in front of the player at all times.
+
+## 5. Flight
+
+Flight is a short animation rather than a simulation. When the
+drive engages, the fuel is deducted at once, the day counter
+advances by the leg's travel time, and the ship travels along a
+smoothstep-eased path (the classic t²(3 − 2t) curve) from its
+starting point to the destination over a duration of
+max(1.2, distance / 6) seconds. The ship's heading follows its
+velocity, a short engine trail of up to 26 fading points is drawn
+behind it, and the exhaust flame flickers. A voyage event may be
+rolled at departure (see section 12). On arrival the destination
+is marked charted and visited, an arrival entry is written to the
+log, cargo is sold automatically if the system has a station, and
+a soft two-note chord plays on first visits.
+
+The flight duration is purely cosmetic — the day cost was already
+charged at departure — but it matters for feel. Watching the ship
+cross the chart makes distance tangible in a way a teleport would
+not, and the trail gives the player a sense of where they have
+been. The whole leg takes at most a few seconds, so the pacing
+stays brisk.
+
+## 6. Scanning planets
+
+Before landing anywhere, the player can scan. Clicking a planet in
+the current system selects it; pressing E advances its scan level,
+up to a maximum of three, and fires a green pulse ring from the
+ship. Each level reveals more:
+
+- Level 1 shows the planet's kind and its yield.
+- Level 2 adds the number of survey sites on the surface.
+- Level 3 adds the hazard class.
+
+Two things short-circuit the ladder. The deep scanner upgrade
+reveals the hazard class at any level. And if the planet hides an
+Amber Fragment, reaching scan level 2 adds an "amber resonance
+detected" fact and raises a banner telling the player to land and
+survey it. Scanning costs nothing but a keypress — no fuel, no
+days — which makes it the game's main information verb. The
+interesting decision is not whether to scan but how deep: level 2
+is enough to know whether a world is worth a landing, and the
+fragment hint at level 2 turns scanning into a treasure-hunt tool
+across the whole Reach. A player who scans methodically can find
+all five fragment hosts without landing on every world, at the
+price of the travel needed to reach each system.
+
+The orbit view labels each planet with its scan state (unscanned,
+scanned n/3, or surveyed), so the player can see at a glance what
+remains unknown in the current system.
+
+## 7. Landing and rover surveys
+
+Pressing Enter with a planet selected lands the ship and switches
+to the surface view. Landing costs one day. The surface is
+generated on the spot from the same seeded stream: 80 rocks and 7
+dunes scattered over a ground band, a sky gradient, a sun disc,
+and a three-colour palette chosen by planet kind — deep blue and
+pale foam for ocean worlds, rust and ember for volcanic ones,
+violet for crystal worlds, and so on for all eight kinds.
+
+The rover is driven with WASD or the arrow keys at a fixed speed
+in normalized surface coordinates, clamped to the ground area. It
+leaves a track of up to 90 points behind it, which helps the
+player retrace their path. Survey sites appear as amber markers
+that bob gently and pulse with a ring. Driving within a small
+radius of a site and pressing E collects it: a scan ring flashes,
+a blip plays, and either a sample goes into the cargo hold or, for
+a supply cache, 22 fuel goes straight into the tanks. If the hold
+is full, the sample is refused with a message telling the player
+to sell at a station — the site is still marked taken, which is a
+deliberate harshness discussed in section 19.
+
+Leaving the surface (Enter or Escape) settles the survey. If at
+least one site was collected, the planet is marked surveyed, a log
+entry records the haul, and two one-time rewards are checked: a
+fragment host yields its Amber Fragment with a banner and a chime,
+and a discovery host writes its named discovery into the log with
+its own banner. Both rewards require only a single collected site,
+so a quick touchdown can claim them; a full clear of all sites is
+worth more samples but is never mandatory. That keeps the surface
+game snappy: the player chooses how greedy to be on each world.
+
+## 8. Discoveries
+
+There are eight named discoveries, each a title and a one-sentence
+description stored in `config.js`. They are the game's collectible
+lore: the Amber Signal itself, the Choir of Static, the Glass
+Garden, the Sunken Ark, the Ninth Door, the Comet Reef, the Widow
+Star, and the Salt Library. Each sits on a specific world chosen
+at generation time. When the player surveys that world — collects
+at least one site and lifts off — the discovery is written into
+the log in amber, a banner shows its title and text, and the
+discovery counter in the objectives ticks up.
+
+Discoveries have no mechanical effect beyond score (120 points
+each) and the objective checklist. That is a considered choice:
+they are the reward for curiosity, and tying them to stats would
+turn them into chores. Their real function is pacing. A discovery
+banner every few landings gives the expedition a rhythm of small
+wonders between the bigger beats of fragment recoveries, and the
+log preserves them as a travel diary the player can reread while
+planning the next route.
+
+## 9. Amber Fragments and the Signal Source
+
+The five Amber Fragments are the spine of the game. Each hides on
+one world in the outer systems. The hunt has three beats: scan a
+world to level 2 and see the resonance hint, land and collect at
+least one site, then lift off and watch the fragment counter rise.
+Each recovery writes a log entry ("Fragment n of 5. The pulse
+grows clearer.") and raises a banner. The fragments are worth 250
+score points each, the largest single score component.
+
+The Signal Source is the last system on the chart, always drawn
+with a pulsing orange ring and a SIGNAL label so the player can
+see the goal from the first minute. Reaching it sets a flag;
+reaching it with all five fragments aboard wins the game. The
+win check runs whenever the expedition state changes materially —
+after a launch, after leaving a surface — so the victory screen
+appears the moment both conditions hold.
+
+Making the goal visible from the start is a deliberate piece of
+design. The player always knows where the end is; the puzzle is
+the order in which to visit fragment hosts, stations, and
+profitable worlds on the way there, within 120 days and one tank
+of fuel at a time.
+
+## 10. Stations and ship upgrades
+
+Stations are where the expedition economy happens. Arriving at a
+station system automatically sells all cargo at face value (or
+1.5× with the survey lab). While docked, three services are
+available from the keyboard:
+
+- F refuels the tanks to full at 1.2 credits per unit of missing
+  fuel, rounded up.
+- R repairs the hull to full at 1.5 credits per missing point,
+  rounded up.
+- Keys 1–6 buy the six upgrades, each once, at a fixed price.
+
+The upgrades are:
+
+- Long-haul tanks (160 cr): +40 maximum fuel, and the new capacity
+  arrives full.
+- Deep scanner (140 cr): scans reveal hazard class immediately.
+- Ablative shielding (180 cr): hazard damage is halved.
+- Cargo pod (120 cr): +8 cargo slots (from 10 to 18).
+- Ion drive (200 cr): every leg burns 25% less fuel.
+- Survey lab (150 cr): samples sell for 50% more.
+
+The station panel lists all six with prices and effects, greying
+out the ones already installed. The upgrade set is tuned so that
+no single purchase trivializes the game: the ion drive stretches
+range but does not remove the need for stations; the tanks add
+reach but cost most of a starting purse; the lab pays for itself
+only if the player surveys often. With 240 starting credits, the
+player can afford exactly one mid-priced upgrade at the outset —
+a real early decision between range, capacity, and income.
+
+## 11. Economy and resources
+
+Four resources govern the expedition: fuel, hull, credits, and
+days. Fuel and hull are physical (0–100 at start, fuel raisable to
+140 with tanks). Credits are the medium of exchange. Days are the
+clock: 120 of them, spent on flights (by distance) and landings
+(one each), never regained.
+
+Income comes from samples. A typical world offers one to three
+sites worth 18–65 credits each, so a surveyed world is worth
+roughly 40–150 credits of cargo — against refuel costs of about
+1.2 credits per fuel unit and upgrade prices of 120–200. The
+numbers are set so that a player who surveys as they travel can
+afford to keep flying and to buy two or three upgrades over a
+full expedition, while a player who beelines for fragments will
+run dry and have to detour. Supply caches (22 free fuel) and
+comet crossings (+12 fuel) are the safety valves that keep a
+careless captain from being stranded by a single miscalculation —
+though stranding remains possible and is one of the three ways to
+lose.
+
+The score formula rewards breadth: 40 per charted system, 60 per
+surveyed world, 15 per sample, 120 per discovery, 250 per
+fragment, plus unspent credits, plus a flat 1000 for winning. A
+cautious player who charts everything scores well even without
+finishing; a focused player who grabs the fragments and runs for
+the Signal scores differently but comparably. The formula is shown
+only on the end screen, as a summary rather than a target.
+
+## 12. Voyage events and the discovery log
+
+Every departure rolls a 45% chance of a voyage event, drawn from
+five kinds. Solar storms and debris drifts apply hazard damage of
+class 2 (8 hull points, or 4 with shielding). A derelict freighter
+yields 60 credits of salvage. A comet crossing refines into 12
+fuel, capped at tank capacity. A signal lead is pure flavour — a
+log entry noting that the pulse has resolved into a bearing.
+
+The log is the game's memory. Entries are prepended, capped at
+40, and colour-coded by kind: dim grey for information, green for
+finds, orange for hazards, amber for discoveries, pale gold for
+fragments, and orange-red for signal matters. Arrivals, surveys,
+sales, refuels, repairs, upgrades, events, discoveries, and
+fragment recoveries all write entries with the current day number.
+Because the log is always visible in the side panel, it doubles
+as a tutorial: a new player learns what the game values by
+watching what it bothers to record.
+
+## 13. HUD and objectives
+
+The heads-up display has three parts. The top bar shows the game
+title and six readouts: fuel and hull as gauges (turning red below
+22%), and credits, day, cargo, fragments, and charted count as
+numbers. The side panel stacks the mission objectives (five
+checklist items: fragments, charting, discoveries, reaching the
+Signal, and the day limit), the navigation readout (current
+system, plotted route with its price, selected planet with its
+scan facts, and station services when docked), and the discovery
+log. A hint strip along the bottom always states the controls
+relevant to the current mode, and a centred banner announces
+major moments — fragment recoveries, discoveries, amber resonance
+— for 4.5 seconds.
+
+The objectives panel is the contract with the player. It states
+exactly what winning requires and how far along each requirement
+is, in the same place at all times. Nothing about the win
+condition is hidden, and the two "soft" objectives (chart all 26
+systems, log all 8 discoveries) are visibly optional because the
+game can be won without them.
+
+Accessibility touches are modest but present: the canvas carries
+an aria-label describing the game, and a visually hidden status
+line announces major transitions (expedition started, arrivals,
+win/loss) for screen readers.
+
+## 14. Winning, losing, and scoring
+
+The expedition ends in one of four ways:
+
+- Victory: all five fragments recovered and the Signal Source
+  reached.
+- Hull failure: hull reaches zero, almost always through repeated
+  storm and drift events without repairs.
+- Time out: the day counter passes 120.
+- Stranding: fuel reaches zero in a system without a station.
+
+The end screen reports days used, systems charted, worlds
+surveyed, samples collected, discoveries logged, fragments
+recovered, credits held, and the final score. Pressing Enter
+reloads the page for a fresh expedition (with the same seed unless
+the URL says otherwise).
+
+The three losing conditions map to the three scarcities, and each
+is telegraphed well in advance by the HUD: the hull gauge reddens,
+the day counter is always visible, and the route planner refuses
+to pretend an unaffordable leg is possible. Losing should feel
+like the end of a chain of decisions, not a dice roll — the 45%
+event chance can hurry a loss along but cannot cause one by
+itself, since a single hazard event costs at most 8 hull.
+
+## 15. Determinism: seeds and screenshot scenes
+
+Determinism is a hard requirement, not a nicety: the entry's
+screenshots must be real renders of the game's own code, identical
+on every load. Two mechanisms provide it.
+
+First, the seed. The page reads `?seed=` (default 7) and builds
+one random stream from it. Sector generation, starfield
+placement, surface generation, and voyage events all draw from
+that stream, so a given URL always produces the same Reach.
+
+Second, the `?shot=` scenes in `shots.js`. Passing
+`?shot=title|chart|survey|signal|end` puts the game into a fixed,
+seeded moment: a mid-expedition state (day 34, fuel 62, hull 84,
+386 credits, two fragments, three samples in the hold, the deep
+scanner installed, seven systems charted, five seeded log entries)
+dressed per scene — a plotted route and a fully scanned planet for
+the chart shot, a rover mid-survey with one site already collected
+for the survey shot, a fragment banner and a route to the Signal
+Source for the signal shot. The file `shots.json` maps the four
+submitted screenshots to their queries (all at seed 7), so anyone
+can reproduce the exact frames by opening the same URLs. The
+screenshots were rendered headlessly from those URLs; they are
+not mock-ups.
+
+One subtlety: the shot scenes draw from the same stream after
+sector generation, so their surfaces and starfields are stable
+too. The only non-deterministic input left in the game is the
+frame clock, which affects animation phase (twinkling stars,
+pulsing rings) but never game state.
+
+## 16. Module map
+
+The twelve modules under `game/src/` each own one concern:
+
+- `rng.js` — the seeded generator and its helpers (range,
+  integer range, pick, shuffle, chance). Everything random in
+  the game passes through here.
+- `config.js` — static data: viewport, mission numbers, the 26
+  system names, 8 planet kinds, 8 site kinds, 8 discoveries,
+  6 upgrades, 5 voyage events, and the feature list shown on
+  the title screen.
+- `sector.js` — sector generation (layout, worlds, sites,
+  specials) plus lookups: system by id, distance between
+  systems, charted and world counts.
+- `ship.js` — the Kestrel-9's state and physics: route pricing,
+  affordability, eased flight with trail, cargo handling and
+  sale, hazard damage, upgrade purchase.
+- `survey.js` — the surface half: surface generation, rover
+  driving, nearest-site lookup, site collection, survey
+  progress, planet scanning, per-kind palettes.
+- `events.js` — the discovery log and everything that writes
+  to it: voyage events, discoveries, fragments, arrivals,
+  surveys.
+- `audio.js` — synthesized WebAudio cues (scan ping, discovery
+  chime, thrust hum, warning buzz, collect blip, arrival
+  chord). No audio files exist.
+- `input.js` — keyboard and mouse: held-key set, click and
+  press queues, mouse position, canvas coordinate scaling.
+  Owns no game rules.
+- `render.js` — all canvas drawing: backdrop and starfield,
+  chart, routes, systems, ship, scan pulse, planet orbits,
+  surfaces, rover, title and end screens, panels and labels.
+  Reads state, never changes it (except caching planet screen
+  positions for hit-testing).
+- `hud.js` — the top bar gauges, objectives, navigation
+  readout, station services, discovery log, controls hint,
+  and banners.
+- `shots.js` — the deterministic screenshot scenes described
+  in section 15.
+- `main.js` — the entry point and state machine: owns the
+  expedition state, routes input by mode (title, chart,
+  surface, end), runs the frame loop, and checks end
+  conditions.
+
+Outside `game/`, three files complete the entry: `main.ts`, the
+hand-in program described next; `serve.ts`, a tiny static server
+for local play on port 8080; and `vendor/makefun-game.ts`, the
+kit's dossier library, vendored unchanged.
+
+## 17. The hand-in program and dossier
+
+The grader does not run the game; it runs `main.ts` under Node
+with the standard library only. The program copies `game/` and
+`screenshots/` into the output directory (`/output` in the
+grader's container, or `MAKEFUN_OUTPUT_DIR` elsewhere) and writes
+`dossier.json` using the vendored library, under caps of 160 KiB
+of dossier text, at most 4 screenshots of at most 256 KiB each,
+at most 993 game files totalling 48 MiB, and paths of at most
+1000 bytes.
+
+The program is deterministic by construction: it reads no clock
+and no random source, and the dossier is built purely from the
+copied files, so the grader's two runs produce identical bytes.
+This document (`DESIGN.md`) sits at the entry root, outside
+`game/`, so it is not copied into the output and cannot affect
+the dossier — a property verified in section 18.
+
+## 18. Verification performed
+
+The entry was verified before hand-in, and the checks are cheap
+enough to rerun after any change:
+
+- `node --check` passes on all twelve game modules.
+- A headless Chrome smoke test loads the game, launches from the
+  title screen, plots a route, flies, and arrives, with no page
+  errors. The `?shot=chart&seed=7` scene also renders cleanly
+  with no console errors.
+- The dossier build is byte-identical across two runs: 530,821
+  bytes, sha256
+  `525d9dc855cff1551d24d8731c05ada8fb54d42cfb9b1272cbeeaaccb4734c49`.
+  Adding this document at the entry root does not change that
+  hash, because `main.ts` copies only `game/` and
+  `screenshots/`.
+- All four screenshots are 1280×720 JPEGs under the 256 KiB cap,
+  rendered from the `?shot=` URLs listed in `shots.json`.
+- Content claims were checked against the code and a live
+  generation run at seed 7: 26 systems, 71 worlds, 4 stations,
+  144 survey sites, 8 discoveries, 6 upgrades, 5 fragments, a
+  120-day clock.
+- The game folder contains no network references: no URLs, no
+  fetches, no external assets. The only sounds are synthesized.
+
+## 19. Design trade-offs
+
+Several choices were made with open eyes and are recorded here so
+a maintainer knows what is load-bearing and what is negotiable.
+
+**One screen, no zoom.** The whole Reach fits on one chart. A
+zoomable map would allow a bigger sector, but it would hide the
+goal and complicate route planning. Density was preferred over
+scale: 26 systems the player can hold in their head beat 200 they
+cannot.
+
+**Days are charged at departure.** Flight time is paid up front,
+so the day counter never surprises the player mid-leg. The cost
+is a small fiction break — the ship "arrives" days later in one
+step — but the log's day stamps keep the story straight.
+
+**Hazard class is information, not damage.** A planet's hazard
+class appears in scan readouts, but landing never damages the
+ship; only voyage events do, at a fixed class 2. This keeps
+landing decisions about value rather than fear. A future version
+could make high-hazard landings risky, but that would need a
+repair economy rebalanced around it.
+
+**A full cargo hold wastes the site.** Collecting with a full
+hold marks the site taken and discards the sample. This is harsh
+but legible: the message says exactly what happened, and the
+cargo gauge is always on screen. It also makes the cargo pod
+upgrade meaningful.
+
+**One site is enough for fragments and discoveries.** Requiring a
+full clear would turn every special world into a chore. The
+one-site rule keeps landings brisk and lets the player choose
+greed per world. The trade-off is that a fragment can be claimed
+in under a minute of surface time; the real cost was getting
+there.
+
+**No save game.** An expedition is one sitting of perhaps twenty
+minutes. Persistence would complicate the deterministic design
+(the seed already serves as a replay mechanism) and was cut.
+
+**Events cannot kill you alone.** The worst event costs 8 hull.
+Death requires a pattern of neglect — which is the point. The
+45% event rate is high enough to make long legs feel eventful
+without making outcomes feel arbitrary.
+
+## 20. Future work
+
+Known weak spots, roughly in the order a maintainer might attack
+them:
+
+- **Chart label crowding.** Planet names and status labels in the
+  orbit view can overlap near the current system. Staggering
+  labels vertically or shrinking orbit labels would help.
+- **Richer surfaces.** The surface view is sparsest on ocean
+  worlds. Per-kind terrain features drawn as shapes — wave bands
+  on oceans, lava flows on volcanic worlds, crystal clusters on
+  crystal worlds — would make each landing feel distinct.
+- **A discovery moment.** Discoveries currently get a banner and
+  a log entry. A dedicated full-screen discovery card would give
+  them more weight and would make a strong additional screenshot.
+- **A bigger ship.** The Kestrel-9 is small on the chart. A
+  larger silhouette and a velocity vector during flight would
+  sell the journey better.
+- **Route planning depth.** A minimap strip and a two-hop planner
+  that shows refuel options along the way would deepen the
+  navigation game for players who enjoy optimization.
+- **Screenshot cover choice.** The chart shot is the cover. If
+  judging favours density, the signal shot — banner, route, and
+  a fuller log — may be the stronger first frame.
+
+None of these change the game's rules; they are presentation and
+depth improvements that can land in any order without touching
+the balance recorded in the appendix.
+
+## Appendix: balance constants
+
+The numbers below are the game's tuning surface. They live in
+`config.js` (mission constants and data tables), `ship.js`
+(route pricing, damage, sales), `survey.js` (rover and surface),
+`events.js` (event odds and payouts), and `main.js` (scoring,
+station prices, end conditions). Changing any of them changes
+every seed's difficulty, so they should move one at a time, with
+a fresh smoke run and a dossier rebuild after each change.
+
+### Mission and ship constants
+
+| Constant | Value | Where |
+| --- | --- | --- |
+| Mission length | 120 days | config.js |
+| Fragments to win | 5 | config.js |
+| Starting fuel | 100 | config.js |
+| Starting hull | 100 | config.js |
+| Starting credits | 240 | config.js |
+| Cargo capacity | 10 slots | ship.js |
+| Fuel per distance unit | 0.55 | config.js |
+| Days per distance unit | 0.9 | config.js |
+| Ion drive fuel factor | ×0.75 | ship.js |
+| Landing cost | 1 day | main.js |
+| Refuel price | 1.2 cr per unit | main.js |
+| Repair price | 1.5 cr per point | main.js |
+| Hazard damage | class × 4 (halved by shield) | ship.js |
+| Sample sale with lab | ×1.5, rounded per item | ship.js |
+
+### Generation constants
+
+| Constant | Value | Where |
+| --- | --- | --- |
+| Systems | 26 | config.js |
+| Planets per system | 1–4 | sector.js |
+| Sites per planet | 1–3 | sector.js |
+| Station chance | 18% per system | sector.js |
+| Fragment hosts | 5, systems with id > 4 | sector.js |
+| Discovery hosts | 8, systems with id > 4 | sector.js |
+| Chart rectangle | x 70, y 90, 760×540 | sector.js |
+| Surface rocks / dunes | 80 / 7 | survey.js |
+| Starfield stars | 260 | render.js |
+
+### Survey and rover constants
+
+| Constant | Value | Where |
+| --- | --- | --- |
+| Rover speed | 0.34 units/s | survey.js |
+| Collect radius | 0.055 | survey.js |
+| Rover track length | 90 points | survey.js |
+| Ship trail length | 26 points | ship.js |
+| Flight duration | max(1.2, distance/6) s | ship.js |
+| Scan levels | 3 | survey.js |
+| Supply cache fuel | +22 | config.js |
+| Log capacity | 40 entries | events.js |
+| Banner duration | 4.5 s | main.js |
+
+### Events and scoring
+
+| Constant | Value | Where |
+| --- | --- | --- |
+| Voyage event chance | 45% per launch | events.js |
+| Storm / drift damage | hazard class 2 | events.js |
+| Derelict salvage | +60 cr | events.js |
+| Comet fuel | +12, capped | events.js |
+| Score: charted system | 40 | main.js |
+| Score: surveyed world | 60 | main.js |
+| Score: sample | 15 | main.js |
+| Score: discovery | 120 | main.js |
+| Score: fragment | 250 | main.js |
+| Score: victory bonus | 1000 | main.js |
+
+### Upgrade prices
+
+| Upgrade | Price | Effect |
+| --- | --- | --- |
+| Long-haul tanks | 160 cr | +40 max fuel, arrives full |
+| Deep scanner | 140 cr | hazard shown at any scan level |
+| Ablative shielding | 180 cr | hazard damage halved |
+| Cargo pod | 120 cr | +8 cargo slots |
+| Ion drive | 200 cr | 25% less fuel per leg |
+| Survey lab | 150 cr | samples worth +50% |
+
+### Site values
+
+| Site kind | Sample | Value |
+| --- | --- | --- |
+| Geyser field | mineral sample | 18 cr |
+| Alien grove | xenobotany cutting | 24 cr |
+| Old beacon | signal log | 30 cr |
+| Thermal vent | isotope sample | 38 cr |
+| Derelict wreck | salvaged parts | 42 cr |
+| Crystal spires | resonant crystal | 55 cr |
+| Amber ruins | etched tablet | 65 cr |
+| Supply cache | fuel cells | +22 fuel |
+
+### Seed 7 reference layout
+
+The default seed's sector, verified by a generation run, for
+maintainers who need to know where things are without playing:
+
+| Fact | Seed 7 value |
+| --- | --- |
+| Systems | 26 |
+| Worlds | 71 |
+| Stations | 4 (including Vesper Gate) |
+| Survey sites | 144 |
+| Worlds by kind | crystal 22, desert 11, gas 8, ruins 8, ocean 7, volcanic 7, ice 4, jungle 4 |
+| Fragment hosts | Tessell IV, Halcyon I, Tern I, Vigil III, Sorrel III |
+| Signal Source | final system on the chart |
+
+Discovery placement at seed 7: the Glass Garden, the Choir of
+Static, and the Ninth Door all sit in the Tern system (on Tern I,
+II, and IV respectively); the Amber Signal is at Amber Shoal II;
+the Comet Reef at Sorrel I; the Salt Library at Ostra I; the
+Sunken Ark at Marn Hollow III; the Widow Star at Quill II. Note
+that Tern I hosts both a fragment and a discovery, so one landing
+there can claim both.
+
+A worked example ties the tables together. A 40-unit leg costs
+22 fuel and 36 days at base rates — nearly a third of the mission
+clock — which is why cross-chart journeys are usually broken at
+stations. A surveyed world with two mid-value sites returns about
+80 credits of cargo, enough to refuel roughly 66 fuel units or to
+cover most of a repair. The starting purse of 240 credits buys
+one upgrade outright; the ion drive at 200 is the most expensive
+single decision in the game and pays back about 5.5 fuel on every
+40-unit leg thereafter.
