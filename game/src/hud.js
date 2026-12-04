@@ -1,0 +1,215 @@
+// The heads-up display: ship gauges (fuel, hull, credits, day, cargo),
+// the selected-system readout with route costs, mission objectives, and
+// the discovery log — the numbers a captain steers by, always on screen.
+
+import { VIEW, MISSION_DAYS, FRAGMENTS_TO_WIN, UPGRADES } from './config.js';
+import { panel, INK, DIM, AMBER } from './render.js';
+import { chartedCount, worldCount } from './sector.js';
+
+export function drawHud(ctx, state) {
+  drawTopBar(ctx, state);
+  drawSidePanel(ctx, state);
+}
+
+function drawTopBar(ctx, state) {
+  const { ship } = state;
+  panel(ctx, 14, 10, VIEW.width - 28, 56);
+  ctx.fillStyle = AMBER;
+  ctx.font = 'bold 17px Georgia, serif';
+  ctx.fillText('AMBER REACH', 28, 34);
+  ctx.fillStyle = DIM;
+  ctx.font = '11px system-ui, sans-serif';
+  ctx.fillText('SSV KESTREL-9 · SURVEY EXPEDITION', 28, 52);
+  gauge(ctx, 290, 22, 104, 'FUEL', ship.fuel, ship.maxFuel, '#ffb347');
+  gauge(ctx, 452, 22, 104, 'HULL', ship.hull, ship.maxHull, '#7fe0a8');
+  stat(ctx, 628, 34, 'CREDITS', `${ship.credits} cr`);
+  stat(ctx, 748, 34, 'DAY', `${state.day} / ${MISSION_DAYS}`);
+  stat(ctx, 856, 34, 'CARGO', `${ship.cargo.length} / ${ship.cargoMax}`);
+  stat(ctx, 962, 34, 'FRAGMENTS', `${ship.fragments} / ${FRAGMENTS_TO_WIN}`);
+  stat(ctx, 1086, 34, 'CHARTED', `${chartedCount(state.sector)} / 26`);
+}
+
+function gauge(ctx, x, y, w, name, value, max, color) {
+  ctx.fillStyle = DIM;
+  ctx.font = 'bold 10px system-ui, sans-serif';
+  ctx.fillText(name, x, y);
+  ctx.fillStyle = 'rgba(255,255,255,0.12)';
+  ctx.fillRect(x, y + 5, w, 9);
+  const frac = Math.max(0, Math.min(1, value / max));
+  ctx.fillStyle = frac < 0.22 ? '#ff6b5e' : color;
+  ctx.fillRect(x, y + 5, w * frac, 9);
+  ctx.fillStyle = INK;
+  ctx.font = '11px system-ui, sans-serif';
+  ctx.fillText(`${Math.round(value)} / ${max}`, x + w + 6, y + 13);
+}
+
+function stat(ctx, x, y, name, value) {
+  ctx.fillStyle = DIM;
+  ctx.font = 'bold 10px system-ui, sans-serif';
+  ctx.fillText(name, x, y - 8);
+  ctx.fillStyle = INK;
+  ctx.font = 'bold 16px system-ui, sans-serif';
+  ctx.fillText(value, x, y + 12);
+}
+
+function drawSidePanel(ctx, state) {
+  const x = 872;
+  const y = 80;
+  const w = 394;
+  panel(ctx, x, y, w, 560);
+  let cy = y + 26;
+  cy = drawObjectives(ctx, state, x, cy, w);
+  cy = drawSelection(ctx, state, x, cy, w);
+  drawLog(ctx, state, x, cy, w, y + 560);
+}
+
+function drawObjectives(ctx, state, x, cy, w) {
+  ctx.fillStyle = AMBER;
+  ctx.font = 'bold 13px system-ui, sans-serif';
+  ctx.fillText('MISSION OBJECTIVES', x + 16, cy);
+  cy += 20;
+  const objectives = [
+    { text: `Recover Amber Fragments (${state.ship.fragments}/${FRAGMENTS_TO_WIN})`, done: state.ship.fragments >= FRAGMENTS_TO_WIN },
+    { text: `Chart the sector (${chartedCount(state.sector)}/26 systems)`, done: chartedCount(state.sector) >= 26 },
+    { text: `Log discoveries (${state.stats.discoveries}/8)`, done: state.stats.discoveries >= 8 },
+    { text: `Reach the Signal Source`, done: state.stats.reachedSignal },
+    { text: `Return before day ${MISSION_DAYS}`, done: false },
+  ];
+  ctx.font = '12.5px system-ui, sans-serif';
+  for (const objective of objectives) {
+    ctx.fillStyle = objective.done ? '#7fe0a8' : INK;
+    ctx.fillText(`${objective.done ? '☑' : '☐'} ${objective.text}`, x + 16, cy);
+    cy += 18;
+  }
+  return cy + 8;
+}
+
+function drawSelection(ctx, state, x, cy, w) {
+  ctx.fillStyle = AMBER;
+  ctx.font = 'bold 13px system-ui, sans-serif';
+  ctx.fillText('NAVIGATION', x + 16, cy);
+  cy += 20;
+  ctx.font = '12.5px system-ui, sans-serif';
+  const here = state.currentSystem;
+  if (here) {
+    ctx.fillStyle = INK;
+    ctx.fillText(`At: ${here.name}${here.station ? ' · station' : ''}`, x + 16, cy);
+    cy += 17;
+    ctx.fillStyle = DIM;
+    ctx.fillText(`${here.planets.length} world(s) · ${worldCount(state.sector)} in the Reach`, x + 16, cy);
+    cy += 17;
+  }
+  if (state.routeTarget && state.route) {
+    const { cost, affordable } = state.route;
+    ctx.fillStyle = affordable ? INK : '#ff6b5e';
+    ctx.fillText(`Route → ${state.routeTarget.name}`, x + 16, cy);
+    cy += 17;
+    ctx.fillStyle = DIM;
+    ctx.fillText(`Distance ${cost.distance.toFixed(1)} · ${cost.fuel.toFixed(1)} fuel · ${cost.days} days`, x + 16, cy);
+    cy += 17;
+    ctx.fillStyle = affordable ? '#7fe0a8' : '#ff6b5e';
+    ctx.fillText(affordable ? 'ENTER — engage drive' : '⚠ NOT ENOUGH FUEL — refuel at a station', x + 16, cy);
+    cy += 17;
+  } else if (state.mode === 'chart') {
+    ctx.fillStyle = DIM;
+    ctx.fillText('Click a system to plot a route.', x + 16, cy);
+    cy += 17;
+  }
+  if (state.selectedPlanet) {
+    const planet = state.selectedPlanet;
+    cy += 6;
+    ctx.fillStyle = planet.color;
+    ctx.beginPath();
+    ctx.arc(x + 28, cy + 4, 11, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = INK;
+    ctx.font = 'bold 13px system-ui, sans-serif';
+    ctx.fillText(planet.name, x + 48, cy + 8);
+    cy += 26;
+    ctx.font = '12.5px system-ui, sans-serif';
+    ctx.fillStyle = DIM;
+    const facts = state.planetFacts && state.planetFacts.length ? state.planetFacts : ['unscanned — press E to scan'];
+    for (const fact of facts) {
+      ctx.fillText(`· ${fact}`, x + 16, cy);
+      cy += 16;
+    }
+    ctx.fillStyle = INK;
+    ctx.fillText(planet.surveyed ? 'Surveyed ✓' : 'ENTER — land & survey', x + 16, cy);
+    cy += 17;
+  }
+  if (here && here.station && state.mode === 'chart') {
+    cy += 4;
+    ctx.fillStyle = '#9fd0ff';
+    ctx.font = 'bold 12px system-ui, sans-serif';
+    ctx.fillText('STATION SERVICES — [F] refuel · [R] repair · [1-6] upgrades', x + 16, cy);
+    cy += 17;
+    ctx.font = '11.5px system-ui, sans-serif';
+    UPGRADES.forEach((upgrade, i) => {
+      const owned = state.ship.upgrades.has(upgrade.id);
+      ctx.fillStyle = owned ? '#7fe0a8' : DIM;
+      ctx.fillText(`${i + 1}. ${upgrade.label} — ${owned ? 'installed ✓' : `${upgrade.cost} cr`} (${upgrade.note})`, x + 16, cy);
+      cy += 15;
+    });
+  }
+  return cy + 10;
+}
+
+function drawLog(ctx, state, x, cy, w, bottom) {
+  ctx.fillStyle = AMBER;
+  ctx.font = 'bold 13px system-ui, sans-serif';
+  ctx.fillText('DISCOVERY LOG', x + 16, cy);
+  cy += 19;
+  const colors = { info: DIM, find: '#7fe0a8', hazard: '#ff9d5c', discovery: AMBER, fragment: '#ffd9a0', signal: '#ff9d5c' };
+  for (const entry of state.log) {
+    if (cy > bottom - 26) break;
+    ctx.fillStyle = colors[entry.kind] || INK;
+    ctx.font = 'bold 11.5px system-ui, sans-serif';
+    ctx.fillText(`Day ${entry.day} — ${entry.title}`, x + 16, cy);
+    cy += 14;
+    ctx.fillStyle = DIM;
+    ctx.font = '11px system-ui, sans-serif';
+    for (const line of wrap(entry.text, 52)) {
+      if (cy > bottom - 14) break;
+      ctx.fillText(line, x + 16, cy);
+      cy += 13;
+    }
+    cy += 5;
+  }
+}
+
+export function drawControlsHint(ctx, text) {
+  ctx.fillStyle = 'rgba(10, 18, 32, 0.75)';
+  ctx.fillRect(14, VIEW.height - 34, 840, 24);
+  ctx.fillStyle = DIM;
+  ctx.font = '12px system-ui, sans-serif';
+  ctx.fillText(text, 24, VIEW.height - 18);
+}
+
+export function drawBanner(ctx, text, subtext) {
+  const cx = 452;
+  panel(ctx, cx - 300, 120, 600, 92);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = AMBER;
+  ctx.font = 'bold 26px Georgia, serif';
+  ctx.fillText(text, cx, 162);
+  ctx.fillStyle = INK;
+  ctx.font = '14px system-ui, sans-serif';
+  ctx.fillText(subtext, cx, 188);
+  ctx.textAlign = 'left';
+}
+
+function wrap(text, width) {
+  const words = text.split(' ');
+  const lines = [];
+  let line = '';
+  for (const word of words) {
+    if ((line + ' ' + word).trim().length > width) {
+      lines.push(line.trim());
+      line = word;
+    } else {
+      line += ' ' + word;
+    }
+  }
+  if (line.trim()) lines.push(line.trim());
+  return lines;
+}
