@@ -1,3 +1,8 @@
+// Entry point for the make.fun program/v1 hand-in: run it with plain Node
+// (`node main.ts`) and it assembles the submission dossier — the game
+// folder, the screenshot set, and a dossier.json describing them — into
+// the output directory the grader mounts. Everything written is derived
+// from repository files alone, so repeated runs agree byte for byte.
 // Amber Reach hand-in program (Node 22, standard library only).
 // The game is this directory's game/ folder: plain static files a desktop
 // browser loads offline (game/index.html and its ES modules, no library,
