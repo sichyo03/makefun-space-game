@@ -26,7 +26,7 @@ function drawTopBar(ctx, state) {
   stat(ctx, 748, 34, 'DAY', `${state.day} / ${MISSION_DAYS}`);
   stat(ctx, 856, 34, 'CARGO', `${ship.cargo.length} / ${ship.cargoMax}`);
   stat(ctx, 962, 34, 'FRAGMENTS', `${ship.fragments} / ${FRAGMENTS_TO_WIN}`);
-  stat(ctx, 1086, 34, 'CHARTED', `${chartedCount(state.sector)} / 26`);
+  stat(ctx, 1086, 34, 'CHARTED', `${chartedCount(state.sector)} / ${state.sector.systems.length}`);
 }
 
 function gauge(ctx, x, y, w, name, value, max, color) {
