@@ -58,6 +58,7 @@ function seedExpedition(state) {
   logEntry(state.log, 31, 'Discovery — The Glass Garden', 'A valley of crystal trees humming at one shared note.', 'discovery');
   stageRival(state);
   stageContracts(state);
+  stageStorm(state);
   stageDistress(state);
   stageFeats(state);
 }
@@ -117,6 +118,24 @@ function stageDistress(state) {
     'A freighter is calling for aid. Answer before day 47 for 130 cr.', 'distress');
 }
 
+// A storm cell at day 34: solar weather sitting over Umbral Post
+// (charted, no station, clear of the plotted Vigil route, of the
+// Halcyon distress call and of every second-line label) until
+// day 48 — priced weather riding the same frames as the routes
+// it could reroute, without moving a single staged price. Logged
+// on day 33, before the day-34 distress call is staged, so the
+// panel still reads newest-first.
+function stageStorm(state) {
+  const host = state.sector.systems.find((system) => system.name === 'Umbral Post' && system.charted)
+    || state.sector.systems.find((system) => system.charted && !system.station && !system.signal
+      && system.id !== state.ship.atSystem
+      && (!state.distress || system.id !== state.distress.systemId));
+  if (!host) return;
+  state.storm = { systemId: host.id, expiresDay: 48 };
+  logEntry(state.log, 33, `Storm cell — ${host.name}`,
+    `A solar storm cell sits over ${host.name}. Legs to or from it burn +3.0 fuel until day 48.`, 'storm');
+}
+
 // The feats on record at day 34, earned by the staged numbers
 // themselves (7 charted, 9 samples, 2 contracts paid, 9 sites to
 // the rival's 7) — staged as earned ids so the top bar reads the
@@ -146,7 +165,7 @@ function chartScene(state) {
   // Vigil is out of direct range on 20 fuel; the planner answers with a
   // two-hop refuel chain, which is the chart shot's whole point.
   const target = state.sector.systems.find((s) => s.name === 'Vigil') || state.sector.systems[9];
-  const plan = planRoute(state.ship, state.sector, from, target);
+  const plan = planRoute(state.ship, state.sector, from, target, state.storm ? state.storm.systemId : null);
   state.routeTarget = target;
   state.route = { cost: plan.direct.cost, affordable: plan.direct.affordable, plan };
   const planet = from.planets[0];
@@ -248,7 +267,7 @@ function signalScene(state) {
   logEntry(state.log, 34, `Docked — ${dock.name}`, 'Station services open; manifest priced.', 'info');
   const from = systemById(state.sector, state.ship.atSystem);
   const target = state.sector.systems[state.sector.systems.length - 1];
-  const plan = planRoute(state.ship, state.sector, from, target);
+  const plan = planRoute(state.ship, state.sector, from, target, state.storm ? state.storm.systemId : null);
   state.routeTarget = target;
   state.route = { cost: plan.direct.cost, affordable: plan.direct.affordable, plan };
 }

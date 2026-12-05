@@ -64,13 +64,116 @@ export function drawChart(ctx, sector, state, time) {
   ctx.strokeRect(chart.x - 14, chart.y - 14, chart.w + 28, chart.h + 28);
   drawGraticule(ctx, chart);
   drawRegionLabels(ctx);
-  if (state.route && state.routeTarget) drawRoute(ctx, state.ship, state.routeTarget, state.route);
+  if (state.route && state.routeTarget) {
+    drawRoute(ctx, state.ship, state.routeTarget, state.route, chartLabelBoxes(sector, state, time));
+  }
   for (const system of sector.systems) drawSystem(ctx, system, state, time);
   if (state.distress) drawDistressBeacon(ctx, sector, state, time);
+  if (state.storm) drawStormCell(ctx, sector, state, time);
   if (state.rival) drawRivalShip(ctx, state.rival, time);
   drawShip(ctx, state.ship, time);
   if (state.scanPulse > 0) drawScanPulse(ctx, state.ship, state.scanPulse);
   drawStandingsBoard(ctx, state, chart);
+  drawChartKey(ctx, chart);
+}
+
+// The chart key, one strip under the chart border: every mark the
+// chart draws — charted and uncharted stars, stations, the Signal
+// ring, lane and blind legs, the distress call, both ships — named
+// in the same frame, so the map reads without a manual. Pure entry
+// list first (so the key can be tested without a canvas), then the
+// strip itself. It rides the empty band between the chart border
+// and the controls hint, so no system label pays for it.
+export function chartKeyEntries() {
+  return [
+    { glyph: 'dot', color: '#ffe9b0', text: 'charted' },
+    { glyph: 'question', color: DIM, text: 'uncharted' },
+    { glyph: 'anchor', color: '#9fd0ff', text: 'station' },
+    { glyph: 'ring', color: '#ff9d5c', text: 'Signal' },
+    { glyph: 'line', color: '#7fe0a8', text: 'charted lane' },
+    { glyph: 'line', color: AMBER, text: 'blind leg' },
+    { glyph: 'distress', color: '#ff9d5c', text: 'distress' },
+    { glyph: 'storm', color: '#a8b8ff', text: 'storm cell' },
+    { glyph: 'ship', color: INK, text: 'you' },
+    { glyph: 'ship', color: '#c9a0f0', text: 'rival' },
+  ];
+}
+
+function drawChartKey(ctx, chart) {
+  const entries = chartKeyEntries();
+  const x = chart.x - 14;
+  const y = chart.y + chart.h + 20;
+  const w = chart.w + 28;
+  const h = 30;
+  panel(ctx, x, y, w, h);
+  ctx.fillStyle = AMBER;
+  ctx.font = 'bold 10.5px system-ui, sans-serif';
+  ctx.fillText('CHART KEY', x + 12, y + 19);
+  ctx.font = '10.5px system-ui, sans-serif';
+  const widths = entries.map((entry) => 20 + ctx.measureText(entry.text).width);
+  const total = widths.reduce((sum, width) => sum + width, 0) + (entries.length - 1) * 10;
+  let cx = x + 84 + Math.max(0, (w - 96 - total) / 2);
+  const cy = y + h / 2;
+  entries.forEach((entry, i) => {
+    drawKeyGlyph(ctx, entry, cx + 7, cy);
+    ctx.fillStyle = INK;
+    ctx.fillText(entry.text, cx + 18, cy + 4);
+    cx += widths[i] + 10;
+  });
+}
+
+function drawKeyGlyph(ctx, entry, x, y) {
+  ctx.strokeStyle = entry.color;
+  ctx.fillStyle = entry.color;
+  if (entry.glyph === 'dot') {
+    ctx.beginPath();
+    ctx.arc(x, y, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (entry.glyph === 'question') {
+    ctx.font = 'bold 12px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('?', x, y + 4);
+    ctx.textAlign = 'left';
+    ctx.font = '10.5px system-ui, sans-serif';
+  } else if (entry.glyph === 'anchor') {
+    ctx.font = '11px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('⚓', x, y + 4);
+    ctx.textAlign = 'left';
+    ctx.font = '10.5px system-ui, sans-serif';
+  } else if (entry.glyph === 'ring') {
+    ring(ctx, x, y, 5, entry.color);
+  } else if (entry.glyph === 'line') {
+    ctx.lineWidth = 2;
+    ctx.setLineDash([5, 3]);
+    ctx.beginPath();
+    ctx.moveTo(x - 8, y);
+    ctx.lineTo(x + 8, y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  } else if (entry.glyph === 'distress') {
+    ctx.font = '11px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('⚠', x, y + 4);
+    ctx.textAlign = 'left';
+    ctx.font = '10.5px system-ui, sans-serif';
+  } else if (entry.glyph === 'storm') {
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(x, y, 5.5, 0.4, 2.6);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x, y, 2.8, 2.8, 5.2);
+    ctx.stroke();
+  } else if (entry.glyph === 'ship') {
+    ctx.beginPath();
+    ctx.moveTo(x + 7, y);
+    ctx.lineTo(x - 6, y - 4.5);
+    ctx.lineTo(x - 3, y);
+    ctx.lineTo(x - 6, y + 4.5);
+    ctx.closePath();
+    ctx.fill();
+  }
 }
 
 // The survey standings, pinned to the chart's lower-left corner: both
@@ -172,6 +275,9 @@ export function sectorOverview(state) {
   const distressIndex = state.distress
     ? sector.systems.findIndex((system) => system.id === state.distress.systemId)
     : -1;
+  const stormIndex = state.storm
+    ? sector.systems.findIndex((system) => system.id === state.storm.systemId)
+    : -1;
   const charted = sector.systems.filter((system) => system.charted).length;
   const here = sector.systems.find((system) => system.id === state.ship.atSystem);
   const heading = state.rival && state.rival.mode === 'flight' && state.rival.to
@@ -182,6 +288,7 @@ export function sectorOverview(state) {
     rival,
     rivalName: state.rival ? state.rival.shipName : null,
     distress: distressIndex >= 0 ? dots[distressIndex] : null,
+    storm: stormIndex >= 0 ? dots[stormIndex] : null,
     charted,
     total: sector.systems.length,
     uncharted: sector.systems.length - charted,
@@ -224,6 +331,9 @@ export function drawSectorOverview(ctx, state, time) {
   }
   if (overview.distress) {
     ring(ctx, px(overview.distress), py(overview.distress), 6 + Math.sin(time * 3) * 2, '#ffb347');
+  }
+  if (overview.storm) {
+    ring(ctx, px(overview.storm), py(overview.storm), 6.5, '#a8b8ff');
   }
   if (overview.rival) {
     ctx.fillStyle = '#f0a8ec';
@@ -277,13 +387,116 @@ function drawGraticule(ctx, chart) {
   ctx.stroke();
 }
 
-function drawRoute(ctx, ship, target, route) {
+// Every label box already on the chart — system names (with their
+// second line and station tag), the SIGNAL tag and ring, both ships
+// with their name tags, and the current system's planet names — so a
+// route price can be placed where it crosses none of them. Pure
+// geometry, no canvas: the spot finder below is testable headless.
+export function chartLabelBoxes(sector, state, time) {
+  const boxes = [];
+  for (const system of sector.systems) {
+    const isHere = state.ship.atSystem === system.id;
+    const isTarget = state.routeTarget && state.routeTarget.id === system.id;
+    if (system.charted || isTarget || isHere) {
+      const w = system.name.length * 6.4 + 10;
+      const tall = isHere || isTarget || system.station;
+      boxes.push({ x: system.x - w / 2, y: system.y + 6, w, h: tall ? 44 : 18 });
+    } else {
+      boxes.push({ x: system.x - 7, y: system.y + 6, w: 14, h: 16 });
+    }
+    if (system.signal) {
+      boxes.push({ x: system.x - 32, y: system.y - 34, w: 64, h: 14 });
+      boxes.push({ x: system.x - 19, y: system.y - 19, w: 38, h: 38 });
+    }
+  }
+  if (state.storm) {
+    const host = sector.systems.find((system) => system.id === state.storm.systemId);
+    if (host) {
+      boxes.push({ x: host.x - 42, y: host.y - 42, w: 84, h: 14 });
+      boxes.push({ x: host.x - 24, y: host.y - 24, w: 48, h: 48 });
+    }
+  }
+  boxes.push({ x: state.ship.x - 32, y: state.ship.y - 38, w: 64, h: 46 });
+  if (state.rival) boxes.push({ x: state.rival.x - 30, y: state.rival.y - 34, w: 60, h: 42 });
+  const home = state.currentSystem;
+  if (home && !state.flight) {
+    home.planets.forEach((planet, index) => {
+      const a = planet.phase + time * 0.05;
+      const r = planet.radius * 0.52;
+      const x = home.x + Math.cos(a) * planet.orbit * 2.5;
+      const y = home.y + Math.sin(a) * planet.orbit * 1.5;
+      const above = index % 2 === 1;
+      const nameY = above ? y - r - 6 : y + r + 12;
+      const w = planet.name.length * 5.8 + 8;
+      boxes.push({ x: x - w / 2, y: nameY - 11, w, h: 14 });
+      if (planet.surveyed || planet.scanned) {
+        boxes.push({ x: x - 34, y: (above ? nameY - 12 : nameY + 12) - 10, w: 68, h: 13 });
+      }
+    });
+  }
+  return boxes;
+}
+
+// Where a route price sits on its leg: try the midpoint first, then
+// slide along the leg and step to either side, and take the first
+// spot whose text box crosses no label already on the chart. A short
+// leg in the crowded centre can be boxed in entirely — there the
+// spot with the least total overlap wins instead of the old fixed
+// midpoint, so the price never strikes through more than it must.
+export function priceLabelSpot(a, b, avoid, halfWidth) {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const px = -dy / len;
+  const py = dx / len;
+  const fractions = [0.5, 0.36, 0.64, 0.28, 0.72, 0.2, 0.8, 0.12, 0.88];
+  const offsets = [20, -20, 30, -30, 42, -42, 54, -54];
+  let best = null;
+  let bestOverlap = Infinity;
+  for (const f of fractions) {
+    for (const o of offsets) {
+      const x = a.x + dx * f + px * o;
+      const y = a.y + dy * f + py * o - 4;
+      let overlap = 0;
+      for (const box of avoid) {
+        const ox = Math.min(x + halfWidth, box.x + box.w + 2) - Math.max(x - halfWidth, box.x - 2);
+        const oy = Math.min(y + 3, box.y + box.h + 2) - Math.max(y - 13, box.y - 2);
+        if (ox > 0 && oy > 0) overlap += ox * oy;
+      }
+      if (overlap === 0) return { x, y };
+      if (overlap < bestOverlap - 1) {
+        bestOverlap = overlap;
+        best = { x, y };
+      }
+    }
+  }
+  return best || { x: a.x + dx * 0.5 + px * 20, y: a.y + dy * 0.5 + py * 20 - 4 };
+}
+
+function drawPriceLabel(ctx, a, b, price, color, size, avoid) {
+  ctx.font = `bold ${size}px system-ui, sans-serif`;
+  const halfWidth = (ctx.measureText ? ctx.measureText(price).width : price.length * 7) / 2;
+  const spot = priceLabelSpot(a, b, avoid || [], halfWidth);
+  ctx.textAlign = 'center';
+  ctx.strokeStyle = 'rgba(4, 8, 18, 0.85)';
+  ctx.lineWidth = 3;
+  ctx.lineJoin = 'round';
+  ctx.strokeText(price, spot.x, spot.y);
+  ctx.fillStyle = color;
+  ctx.fillText(price, spot.x, spot.y);
+  ctx.textAlign = 'left';
+}
+
+function drawRoute(ctx, ship, target, route, avoid) {
   const plan = route.plan;
   if (plan && plan.via && !route.affordable) {
-    drawTwoHopRoute(ctx, ship, target, plan);
+    drawTwoHopRoute(ctx, ship, target, plan, avoid);
     return;
   }
-  ctx.strokeStyle = route.affordable ? AMBER : '#ff6b5e';
+  // A charted lane (both ends surveyed) draws green: the surveyed
+  // road home, cheaper than a blind jump over the same distance.
+  const routeColor = !route.affordable ? '#ff6b5e' : route.cost.lane ? '#7fe0a8' : AMBER;
+  ctx.strokeStyle = routeColor;
   ctx.lineWidth = 2;
   ctx.setLineDash([8, 6]);
   ctx.beginPath();
@@ -291,23 +504,14 @@ function drawRoute(ctx, ship, target, route) {
   ctx.lineTo(target.x, target.y);
   ctx.stroke();
   ctx.setLineDash([]);
-  const mx = (ship.x + target.x) / 2;
-  const my = (ship.y + target.y) / 2 - 10;
-  ctx.font = 'bold 13px system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.strokeStyle = 'rgba(4, 8, 18, 0.85)';
-  ctx.lineWidth = 3;
-  ctx.lineJoin = 'round';
-  ctx.strokeText(`${route.cost.fuel.toFixed(1)} fuel · ${route.cost.days} days`, mx, my);
-  ctx.fillStyle = route.affordable ? AMBER : '#ff6b5e';
-  ctx.fillText(`${route.cost.fuel.toFixed(1)} fuel · ${route.cost.days} days`, mx, my);
-  ctx.textAlign = 'left';
+  const price = `${route.cost.fuel.toFixed(1)} fuel · ${route.cost.days} days${route.cost.lane ? ' · lane' : ''}${route.cost.storm ? ' · storm' : ''}`;
+  drawPriceLabel(ctx, ship, target, price, routeColor, 13, avoid);
 }
 
 // The two-hop refuel chain: the impossible direct leg stays faint red
 // underneath, and the planner's answer — ship to station, refuel, then
 // on to the target — is drawn as two amber legs with a price on each.
-function drawTwoHopRoute(ctx, ship, target, plan) {
+function drawTwoHopRoute(ctx, ship, target, plan, avoid) {
   const { stop, leg1, leg2 } = plan.via;
   ctx.strokeStyle = 'rgba(255, 107, 94, 0.35)';
   ctx.lineWidth = 1.5;
@@ -316,40 +520,34 @@ function drawTwoHopRoute(ctx, ship, target, plan) {
   ctx.moveTo(ship.x, ship.y);
   ctx.lineTo(target.x, target.y);
   ctx.stroke();
-  ctx.strokeStyle = AMBER;
+  // Each leg is stroked on its own so a charted-lane leg can draw
+  // green while its blind partner stays amber.
   ctx.lineWidth = 2;
   ctx.setLineDash([8, 6]);
+  ctx.strokeStyle = leg1.lane ? '#7fe0a8' : AMBER;
   ctx.beginPath();
   ctx.moveTo(ship.x, ship.y);
   ctx.lineTo(stop.x, stop.y);
+  ctx.stroke();
+  ctx.strokeStyle = leg2.lane ? '#7fe0a8' : AMBER;
+  ctx.beginPath();
+  ctx.moveTo(stop.x, stop.y);
   ctx.lineTo(target.x, target.y);
   ctx.stroke();
   ctx.setLineDash([]);
   ring(ctx, stop.x, stop.y, 13, '#9fd0ff');
   label(ctx, `REFUEL — ${stop.name}`, stop.x, stop.y - 20, '#9fd0ff', 10);
-  legLabel(ctx, ship, stop, leg1);
-  legLabel(ctx, stop, target, leg2);
+  const legsAvoid = [...(avoid || []), { x: stop.x - 78, y: stop.y - 32, w: 156, h: 14 }];
+  legLabel(ctx, ship, stop, leg1, legsAvoid);
+  legLabel(ctx, stop, target, leg2, legsAvoid);
 }
 
-function legLabel(ctx, a, b, leg) {
-  const mx = (a.x + b.x) / 2;
-  const my = (a.y + b.y) / 2;
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  const len = Math.hypot(dx, dy) || 1;
-  // Nudge the price off the line itself so it clears system labels,
-  // and halo it like every other chart label (see label()).
-  const ox = (-dy / len) * 20;
-  const oy = (dx / len) * 20 - 4;
-  ctx.font = 'bold 11px system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.strokeStyle = 'rgba(4, 8, 18, 0.85)';
-  ctx.lineWidth = 3;
-  ctx.lineJoin = 'round';
-  ctx.strokeText(`${leg.fuel.toFixed(1)} fuel · ${leg.days} days`, mx + ox, my + oy);
-  ctx.fillStyle = AMBER;
-  ctx.fillText(`${leg.fuel.toFixed(1)} fuel · ${leg.days} days`, mx + ox, my + oy);
-  ctx.textAlign = 'left';
+function legLabel(ctx, a, b, leg, avoid) {
+  // The price rides its leg at the first spot that crosses no label
+  // already on the chart (see priceLabelSpot), haloed like every
+  // other chart label.
+  const price = `${leg.fuel.toFixed(1)} fuel · ${leg.days} days${leg.lane ? ' · lane' : ''}${leg.storm ? ' · storm' : ''}`;
+  drawPriceLabel(ctx, a, b, price, leg.lane ? '#7fe0a8' : AMBER, 11, avoid);
 }
 
 function drawSystem(ctx, system, state, time) {
@@ -398,6 +596,30 @@ function drawDistressBeacon(ctx, sector, state, time) {
   ring(ctx, host.x, host.y, 17 + pulse, '#ff6b5e');
   ring(ctx, host.x, host.y, 24 + pulse, 'rgba(255, 157, 92, 0.55)');
   label(ctx, '⚠ DISTRESS', host.x, host.y - 30, '#ff9d5c', 10);
+}
+
+// A storm cell on the chart: a slow spiral in pale violet around
+// the system under the weather, so the surcharge is visible in
+// the same frame as the route it prices — the captain sees the
+// weather before choosing to fly through it or around it.
+function drawStormCell(ctx, sector, state, time) {
+  const host = sector.systems.find((system) => system.id === state.storm.systemId);
+  if (!host) return;
+  const spin = time * 0.9;
+  ctx.strokeStyle = 'rgba(168, 184, 255, 0.85)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(host.x, host.y, 20, spin, spin + 4.2);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(168, 184, 255, 0.55)';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.arc(host.x, host.y, 13, spin + 2.4, spin + 5.6);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(host.x, host.y, 6.5, spin + 4.4, spin + 7.2);
+  ctx.stroke();
+  label(ctx, 'STORM CELL', host.x, host.y - 30, '#a8b8ff', 10);
 }
 
 function ring(ctx, x, y, r, color, width = 1.6) {
@@ -1031,8 +1253,13 @@ function drawRuinsTerrain(ctx, surface) {
 }
 
 function drawRoverTrack(ctx, surface) {
-  ctx.strokeStyle = 'rgba(255,255,255,0.22)';
-  ctx.lineWidth = 3;
+  // The driven path is the survey frame's motion evidence: drawn bold
+  // (bright, wide, round-capped) so the track still reads as a route
+  // the rover actually drove when the frame shrinks to a thumbnail.
+  ctx.strokeStyle = 'rgba(255,244,220,0.5)';
+  ctx.lineWidth = 4.5;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
   ctx.beginPath();
   surface.rover.track.forEach((p, i) => {
     const x = p.x * VIEW.width;
@@ -1064,29 +1291,43 @@ function drawSite(ctx, site, time) {
 function drawRover(ctx, rover, time) {
   const x = rover.x * VIEW.width;
   const y = rover.y * VIEW.height;
+  // Drawn at survey scale, not map scale: a 42x26 hull with a dark rim
+  // (the same separation stroke the ship carries), six fat wheels, a
+  // sensor mast and a blinking beacon, so the rover reads as a known
+  // silhouette in the small contact-sheet cell instead of a speck.
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(rover.angle);
   ctx.fillStyle = '#22314a';
-  ctx.fillRect(-13, -8, 26, 16);
+  ctx.fillRect(-21, -13, 42, 26);
   ctx.fillStyle = '#dfe9f5';
-  ctx.fillRect(-10, -6, 20, 12);
+  ctx.fillRect(-16, -10, 32, 20);
   ctx.fillStyle = '#ffb347';
-  ctx.fillRect(2, -4, 7, 8);
+  ctx.fillRect(3, -6, 11, 12);
+  ctx.strokeStyle = 'rgba(4,8,18,0.85)';
+  ctx.lineWidth = 2;
+  ctx.lineJoin = 'round';
+  ctx.strokeRect(-21, -13, 42, 26);
+  ctx.strokeStyle = '#9fb4cc';
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.moveTo(-12, 0);
+  ctx.lineTo(-22, 0);
+  ctx.stroke();
   ctx.fillStyle = '#101828';
-  for (const wx of [-9, 0, 9]) {
+  for (const wx of [-14, 0, 14]) {
     ctx.beginPath();
-    ctx.arc(wx, -9, 3.4, 0, Math.PI * 2);
-    ctx.arc(wx, 9, 3.4, 0, Math.PI * 2);
+    ctx.arc(wx, -14, 5, 0, Math.PI * 2);
+    ctx.arc(wx, 14, 5, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.restore();
   const blink = Math.sin(time * 4) > 0;
   ctx.fillStyle = blink ? '#ff6b5e' : '#7a2c22';
   ctx.beginPath();
-  ctx.arc(x - 6, y - 12, 2.4, 0, Math.PI * 2);
+  ctx.arc(x - 9, y - 19, 3.6, 0, Math.PI * 2);
   ctx.fill();
-  label(ctx, 'ROVER', x, y - 18, '#ffd9a0', 9);
+  label(ctx, 'ROVER', x, y - 27, '#ffd9a0', 11);
 }
 
 export function drawTitle(ctx, stars, time, sector, expedition, daily) {

@@ -15,6 +15,7 @@ import { scanPing, discoveryChime, thrustHum, warningBuzz, collectBlip, arrivalC
 import { makeRival, stepRival } from './rival.js';
 import { makeContracts, noteSiteCollected, noteSystemCharted } from './contracts.js';
 import { rollDistress, resolveDistressOnArrival, expireDistress } from './distress.js';
+import { rollStorm, expireStorm } from './storms.js';
 import { makeFeats, checkFeats, FEAT_SCORE } from './feats.js';
 import { applyShot } from './shots.js';
 
@@ -46,6 +47,9 @@ const contractRng = makeRng((seed ^ 0x85ebca6b) >>> 0);
 // Distress beacons likewise: which freighter calls, and what the
 // answer pays, belongs to the seed — never to the main stream.
 const distressRng = makeRng((seed ^ 0x27d4eb2d) >>> 0);
+// Storm cells likewise: where the weather sits, and when it
+// clears, belongs to the seed — never to the main stream.
+const stormRng = makeRng((seed ^ 0x51ed270b) >>> 0);
 
 const state = freshState();
 
@@ -77,6 +81,7 @@ function freshState() {
     bannerUntil: 0,
     discoveryCard: null,
     distress: null,
+    storm: null,
     stats: { charted: 1, surveyed: 0, samples: 0, discoveries: 0, rescues: 0, reachedSignal: false, score: 0 },
     endReason: '',
     time: 0,
@@ -141,7 +146,7 @@ function updateChart(clicks, presses) {
     const system = nearestSystem(click);
     if (system && system.id !== state.ship.atSystem) {
       const from = systemById(state.sector, state.ship.atSystem);
-      const plan = planRoute(state.ship, state.sector, from, system);
+      const plan = planRoute(state.ship, state.sector, from, system, state.storm ? state.storm.systemId : null);
       state.routeTarget = system;
       state.route = { cost: plan.direct.cost, affordable: plan.direct.affordable, plan };
       // Plotting a route means "travel next": clear any planet pick so
@@ -204,6 +209,8 @@ function launch() {
     rollVoyageEvent(rng, state.ship, state.day, state.log);
     expireDistress(state);
     rollDistress(state, distressRng);
+    expireStorm(state);
+    rollStorm(state, stormRng);
     checkEnd();
     return;
   }
@@ -214,6 +221,8 @@ function launch() {
   rollVoyageEvent(rng, state.ship, state.day, state.log);
   expireDistress(state);
   rollDistress(state, distressRng);
+  expireStorm(state);
+  rollStorm(state, stormRng);
   checkEnd();
 }
 
@@ -237,6 +246,7 @@ function arrive() {
   }
   resolveDistressOnArrival(state, system);
   expireDistress(state);
+  expireStorm(state);
   status.textContent = `Arrived at ${system.name}.`;
 }
 

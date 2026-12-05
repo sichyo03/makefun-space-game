@@ -10,6 +10,9 @@ export const START_HULL = 100;
 export const START_CREDITS = 240;
 export const FUEL_PER_UNIT = 0.55;
 export const DAYS_PER_UNIT = 0.9;
+// A leg between two charted systems flies a surveyed lane: known
+// currents and beaconed bearings burn 15% less fuel than a blind jump.
+export const LANE_FUEL_FACTOR = 0.85;
 
 export const SYSTEM_NAMES = [
   'Vesper Gate', 'Tallow Prime', 'Ostra', 'Kestrel Deep', 'Marn Hollow',
@@ -113,8 +116,20 @@ export const DISTRESS = {
   score: 75,
 };
 
+// Storm cells: priced weather over one charted system at a time.
+// A solar storm cell sits over a system for a fortnight; every leg
+// with that system at either end burns the surcharge in extra fuel
+// pushing through the cell, and the planner prices it into each
+// leg — so the cheapest route is sometimes the one that goes
+// around. One cell at a time, from its own seeded stream.
+export const STORM = {
+  spawnChance: 0.4,
+  surcharge: 3.0,
+  lifetimeDays: 14,
+};
+
 export const FEATURES = [
   '26 systems · 4 named regions', '60+ worlds, 8 living surfaces', 'rival captain · live standings',
-  '8 named discoveries', '6 ship upgrades · station markets', 'fuel/day routes + 2-hop refuel plans',
-  'guild contracts · distress beacons', '12 feats · one signal to find',
+  '8 named discoveries', '6 ship upgrades · station markets', 'fuel/day routes · charted lanes · 2-hop plans',
+  'guild contracts · distress · storm cells', '12 feats · one signal to find',
 ];

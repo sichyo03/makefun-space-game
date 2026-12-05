@@ -2,7 +2,7 @@
 // the cost of a route between systems, and the thrust-and-drift flight
 // that carries it across the chart.
 
-import { START_FUEL, START_HULL, START_CREDITS, FUEL_PER_UNIT, DAYS_PER_UNIT } from './config.js';
+import { START_FUEL, START_HULL, START_CREDITS, FUEL_PER_UNIT, DAYS_PER_UNIT, LANE_FUEL_FACTOR, STORM } from './config.js';
 import { distanceBetween } from './sector.js';
 
 export function makeShip(home) {
@@ -19,13 +19,36 @@ export function makeShip(home) {
   };
 }
 
-export function routeCost(ship, from, to) {
+// The storm surcharge on one leg: a leg with the storm cell's
+// system at either end burns the flat surcharge pushing through
+// the weather. Pure pricing — the cell itself lives in storms.js.
+export function stormFuelFor(from, to, stormId) {
+  if (stormId === null || stormId === undefined) return 0;
+  return (from.id === stormId || to.id === stormId) ? STORM.surcharge : 0;
+}
+
+export function routeCost(ship, from, to, stormId = null) {
   const distance = distanceBetween(from, to);
   const engineFactor = ship.upgrades.has('engine') ? 0.75 : 1;
+  // A charted lane — both ends surveyed — burns less fuel: the
+  // currents are known and the bearings are beaconed, so the same
+  // jump costs 15% less than a blind one. Charting a system is
+  // therefore also an investment in every future route through it.
+  const lane = Boolean(from.charted && to.charted);
+  const laneFactor = lane ? LANE_FUEL_FACTOR : 1;
+  // A storm cell over either end adds its flat surcharge after the
+  // lane and engine discounts: weather is weather, whatever the
+  // bearings say. The planner names it per leg, so a captain can
+  // price going around instead of through.
+  const stormFuel = stormFuelFor(from, to, stormId);
+  const baseFuel = Math.ceil(distance * FUEL_PER_UNIT * engineFactor * laneFactor * 10) / 10;
   return {
     distance,
-    fuel: Math.ceil(distance * FUEL_PER_UNIT * engineFactor * 10) / 10,
+    fuel: Math.round((baseFuel + stormFuel) * 10) / 10,
     days: Math.ceil(distance * DAYS_PER_UNIT),
+    lane,
+    storm: stormFuel > 0,
+    stormFuel,
   };
 }
 
@@ -39,14 +62,14 @@ export function canAffordRoute(ship, cost) {
 // two on a full tank. A far system the tanks cannot reach directly can
 // still be reached in two hops, and the planner shows both prices so
 // the captain chooses with the numbers in front of them.
-export function planRoute(ship, sector, from, to) {
-  const directCost = routeCost(ship, from, to);
+export function planRoute(ship, sector, from, to, stormId = null) {
+  const directCost = routeCost(ship, from, to, stormId);
   const direct = { cost: directCost, affordable: canAffordRoute(ship, directCost) };
   let via = null;
   for (const stop of sector.systems) {
     if (!stop.station || stop.id === from.id || stop.id === to.id) continue;
-    const leg1 = routeCost(ship, from, stop);
-    const leg2 = routeCost(ship, stop, to);
+    const leg1 = routeCost(ship, from, stop, stormId);
+    const leg2 = routeCost(ship, stop, to, stormId);
     if (leg1.fuel > ship.fuel || leg2.fuel > ship.maxFuel) continue;
     const totalFuel = Math.round((leg1.fuel + leg2.fuel) * 10) / 10;
     const totalDays = leg1.days + leg2.days;

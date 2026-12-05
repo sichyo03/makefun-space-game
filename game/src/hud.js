@@ -7,6 +7,7 @@ import { panel, INK, DIM, AMBER } from './render.js';
 import { chartedCount, worldCount } from './sector.js';
 import { contractLine } from './contracts.js';
 import { distressLine } from './distress.js';
+import { stormLine } from './storms.js';
 import { cargoValue } from './ship.js';
 import { featsSummary } from './feats.js';
 
@@ -98,7 +99,7 @@ function drawObjectives(ctx, state, x, cy, w) {
       ctx.fillStyle = objective.done ? '#7fe0a8' : INK;
       ctx.fillText(`${objective.done ? '☑' : '☐'} ${objective.text}`, x + 16, cy);
     }
-    cy += 15;
+    cy += 14;
   }
   return cy + 6;
 }
@@ -141,33 +142,43 @@ function drawSelection(ctx, state, x, cy, w) {
     ctx.font = 'bold 12.5px system-ui, sans-serif';
     ctx.fillText(distress, x + 16, cy);
     ctx.font = '12.5px system-ui, sans-serif';
-    cy += 17;
+    cy += 16;
+  }
+  // The storm cell prices second: where the weather sits and what
+  // a leg through it costs, above the route it may reroute.
+  const storm = stormLine(state);
+  if (storm) {
+    ctx.fillStyle = '#a8b8ff';
+    ctx.font = 'bold 12.5px system-ui, sans-serif';
+    ctx.fillText(storm, x + 16, cy);
+    ctx.font = '12.5px system-ui, sans-serif';
+    cy += 16;
   }
   const here = state.currentSystem;
   if (here) {
     ctx.fillStyle = INK;
     ctx.fillText(`At: ${here.name}${here.station ? ' · station' : ''}${here.region ? ` · ${here.region}` : ''}`, x + 16, cy);
-    cy += 17;
+    cy += 16;
     ctx.fillStyle = DIM;
     ctx.fillText(`${here.planets.length} world(s) · ${worldCount(state.sector)} in the Reach`, x + 16, cy);
-    cy += 17;
+    cy += 16;
   }
   if (state.routeTarget && state.route) {
     const { cost, affordable, plan } = state.route;
     ctx.fillStyle = INK;
     ctx.fillText(`Route → ${state.routeTarget.name}`, x + 16, cy);
-    cy += 17;
+    cy += 16;
     if (plan) {
       ctx.fillStyle = affordable ? '#7fe0a8' : '#ff6b5e';
-      ctx.fillText(`Direct ${cost.fuel.toFixed(1)} fuel · ${cost.days} days ${affordable ? '✓ in range' : '✗ out of range'}`, x + 16, cy);
-      cy += 17;
+      ctx.fillText(`Direct ${cost.fuel.toFixed(1)} fuel · ${cost.days} days${cost.lane ? ' · charted lane' : ''}${cost.storm ? ` · storm +${cost.stormFuel.toFixed(1)}` : ''} ${affordable ? '✓ in range' : '✗ out of range'}`, x + 16, cy);
+      cy += 16;
       if (plan.via) {
         ctx.fillStyle = '#9fd0ff';
-        ctx.fillText(`Via ${plan.via.stop.name}: ${plan.via.leg1.fuel.toFixed(1)} + ${plan.via.leg2.fuel.toFixed(1)} fuel · ${plan.via.totalDays} days`, x + 16, cy);
-        cy += 17;
+        ctx.fillText(`Via ${plan.via.stop.name}: ${plan.via.leg1.fuel.toFixed(1)}${plan.via.leg1.lane ? ' lane' : ''}${plan.via.leg1.storm ? ' storm' : ''} + ${plan.via.leg2.fuel.toFixed(1)}${plan.via.leg2.lane ? ' lane' : ''}${plan.via.leg2.storm ? ' storm' : ''} fuel · ${plan.via.totalDays} days`, x + 16, cy);
+        cy += 16;
         ctx.fillStyle = DIM;
         ctx.fillText(`Refuel ~${plan.via.refuelCost} cr · total ${plan.via.totalFuel.toFixed(1)} fuel`, x + 16, cy);
-        cy += 17;
+        cy += 16;
       }
       ctx.fillStyle = affordable || plan.via ? '#7fe0a8' : '#ff6b5e';
       ctx.fillText(affordable
@@ -175,19 +186,19 @@ function drawSelection(ctx, state, x, cy, w) {
         : plan.via
           ? `ENTER — leg 1 to ${plan.via.stop.name}`
           : '⚠ No route in range — refuel first', x + 16, cy);
-      cy += 17;
+      cy += 16;
     } else {
       ctx.fillStyle = DIM;
-      ctx.fillText(`Distance ${cost.distance.toFixed(1)} · ${cost.fuel.toFixed(1)} fuel · ${cost.days} days`, x + 16, cy);
-      cy += 17;
+      ctx.fillText(`Distance ${cost.distance.toFixed(1)} · ${cost.fuel.toFixed(1)} fuel · ${cost.days} days${cost.lane ? ' · charted lane' : ''}${cost.storm ? ` · storm +${cost.stormFuel.toFixed(1)}` : ''}`, x + 16, cy);
+      cy += 16;
       ctx.fillStyle = affordable ? '#7fe0a8' : '#ff6b5e';
       ctx.fillText(affordable ? 'ENTER — engage drive' : '⚠ NOT ENOUGH FUEL — refuel at a station', x + 16, cy);
-      cy += 17;
+      cy += 16;
     }
   } else if (state.mode === 'chart') {
     ctx.fillStyle = DIM;
     ctx.fillText('Click a system to plot a route.', x + 16, cy);
-    cy += 17;
+    cy += 16;
   }
   if (state.selectedPlanet) {
     const planet = state.selectedPlanet;
@@ -209,14 +220,14 @@ function drawSelection(ctx, state, x, cy, w) {
     }
     ctx.fillStyle = INK;
     ctx.fillText(planet.surveyed ? 'Surveyed ✓' : 'ENTER — land & survey', x + 16, cy);
-    cy += 17;
+    cy += 16;
   }
   if (here && here.station && state.mode === 'chart') {
     cy += 4;
     ctx.fillStyle = '#9fd0ff';
     ctx.font = 'bold 12px system-ui, sans-serif';
     ctx.fillText('STATION SERVICES — [F] refuel · [R] repair · [1-6] upgrades', x + 16, cy);
-    cy += 17;
+    cy += 16;
     // The market board: what the hold will fetch here, priced item
     // by item in two lines, so a docked captain reads the value of
     // the cargo before choosing between refuel, repair and the
@@ -253,7 +264,7 @@ function drawLog(ctx, state, x, cy, w, bottom) {
   ctx.font = 'bold 13px system-ui, sans-serif';
   ctx.fillText('DISCOVERY LOG', x + 16, cy);
   cy += 19;
-  const colors = { info: DIM, find: '#7fe0a8', hazard: '#ff9d5c', discovery: AMBER, fragment: '#ffd9a0', signal: '#ff9d5c', rival: '#f0a8ec', contract: '#9fd0ff', distress: '#ff9d5c', feat: '#ffcf7a' };
+  const colors = { info: DIM, find: '#7fe0a8', hazard: '#ff9d5c', discovery: AMBER, fragment: '#ffd9a0', signal: '#ff9d5c', rival: '#f0a8ec', contract: '#9fd0ff', distress: '#ff9d5c', feat: '#ffcf7a', storm: '#a8b8ff' };
   for (const entry of state.log) {
     if (cy > bottom - 26) break;
     ctx.fillStyle = colors[entry.kind] || INK;

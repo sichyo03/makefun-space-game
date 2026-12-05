@@ -193,7 +193,12 @@ quadrant — the Pale Verge (north-west), the Cinder Shoals
 moves): the chart prints each name faintly in its quadrant under
 the systems, and the navigation readout names the region the ship
 is sitting in ("At: Kestrel Deep · Quiet Deep"), so a route is
-also a journey between named places.
+also a journey between named places. Under the chart border sits
+the chart key (`chartKeyEntries` in `render.js`): one strip naming
+every mark the chart draws — charted and uncharted stars, stations,
+the Signal ring, green charted-lane legs against amber blind legs,
+the distress call, the storm cell, and both ships — so the map
+reads in one frame without a manual.
 
 Route plotting is mouse-driven. Clicking a system within a 26-pixel
 pick radius selects it as the destination. The game immediately
@@ -202,8 +207,23 @@ between the two systems divided by ten, fuel cost is that distance
 times 0.55 (rounded up to the nearest tenth), and the travel time
 is the distance times 0.9, rounded up to whole days. If the ship
 carries the ion drive upgrade, the fuel figure is multiplied by
-0.75 before rounding. The plotted route is drawn as a dashed line
-with its price written at the midpoint — amber when the ship can
+0.75 before rounding. A leg between two charted systems flies a
+surveyed lane — known currents, beaconed bearings — and burns
+15% less fuel than a blind jump over the same distance; the
+planner marks lane legs in green on the chart and names them in
+the readout, so charting a system visibly cheapens every future
+route through it. A storm cell over either end of a leg adds a
+flat +3.0 fuel surcharge after the lane and engine discounts —
+weather is weather, whatever the bearings say — and the planner
+names it per leg (`stormFuelFor` in `ship.js`, the cell itself in
+`storms.js`), so going around the weather is priced against
+going through it. The plotted route is drawn as a dashed line
+with its price written on the leg at the first spot that crosses
+no label already on the chart (`priceLabelSpot` in `render.js`
+slides the price along the leg and steps it to either side until
+its text box clears every system, planet and ship label in
+`chartLabelBoxes`, so a short hop's price never strikes through
+the name of the system it leaves) — amber when the ship can
 afford it, red when it cannot, with a warning buzz and a red
 readout in the navigation panel if the tanks are too dry. Pressing
 Enter engages the drive.
@@ -322,7 +342,11 @@ everything else, so a seed always lands on the same shore.
 The rover is driven with WASD or the arrow keys at a fixed speed
 in normalized surface coordinates, clamped to the ground area. It
 leaves a track of up to 90 points behind it, which helps the
-player retrace their path. Survey sites appear as amber markers
+player retrace their path. The rover is drawn at survey scale — a
+42x26 hull with a dark rim, six fat wheels, a sensor mast and a
+blinking beacon, its track a bold bright line — so the silhouette
+and the driven path still read when the surface frame shrinks to
+a thumbnail beside the chart. Survey sites appear as amber markers
 that bob gently and pulse with a ring. Driving within a small
 radius of a site and pressing E collects it: a scan ring flashes,
 a blip plays, and either a sample goes into the cargo hold or, for
@@ -346,7 +370,8 @@ its sky (`sectorOverview` + `drawSectorOverview` in `render.js`):
 the whole Reach in miniature — charted stars lit, uncharted dim,
 stations ringed blue, your system ringed green, the rival a
 magenta dot with her heading, an open distress call pulsing amber,
-the Signal marked orange — with the charted count and the number
+a storm cell ringed pale violet, the Signal marked orange — with
+the charted count and the number
 of systems still uncharted. The surface is the one view with no
 map of space in it; the inset keeps the uncharted remainder, the
 reason to keep going further, in the same frame as the rover. A
@@ -487,6 +512,21 @@ drive engages. Arriving answers the call (credits, a rescue
 tally, +75 score); letting the day pass fades the signal into
 the log.
 
+Departures also roll for a storm cell (40%, from its own seeded
+stream, at most one at a time). A solar storm cell sits over a
+charted system — never the system just left, never the Signal
+Source — for 14 days; every leg with that system at either end
+burns +3.0 fuel pushing through the weather, priced into the
+planner's per-leg figures and named in the readout and on the
+chart price. The chart draws a slow violet spiral around the
+system under the cell, the sector overview rings it, and the
+navigation readout prices it under the distress call, so the
+weather is weighed before the drive engages. When the day
+passes, the cell clears into the log and legs price clean again.
+The voyage-event solar storm (hull weather en route) is a
+different thing: the cell is charted weather over a named
+system, paid in fuel, never in hull.
+
 The log is the game's memory. Entries are prepended, capped at
 40, and colour-coded by kind: dim grey for information, green for
 finds, orange for hazards, amber for discoveries, pale gold for
@@ -511,7 +551,8 @@ against the rival's claimed sites, with her current heading), the
 guild contracts board (two open contracts, each naming its work,
 its progress and its credit reward), the
 navigation readout (an open distress call with its reward and
-fade day first, then the current
+fade day first, then an open storm cell with its surcharge and
+clear day, then the current
 system, plotted route with its price, selected planet with its
 scan facts, and — when docked — the station market board with the
 priced cargo manifest and all six upgrades), and the discovery
@@ -628,7 +669,7 @@ pulsing rings) but never game state.
 
 ## 16. Module map
 
-The sixteen modules under `game/src/` each own one concern:
+The seventeen modules under `game/src/` each own one concern:
 
 - `rng.js` — the seeded generator and its helpers (range,
   integer range, pick, shuffle, chance). Everything random in
@@ -675,6 +716,12 @@ The sixteen modules under `game/src/` each own one concern:
   time), paying the posted reward on arrival, fading an
   unanswered call after its lifetime, and the one-line
   navigation readout that prices the detour.
+- `storms.js` — storm cells: rolling priced weather over a
+  charted system on departure from its own seeded stream (one
+  at a time), clearing it after its lifetime, and the one-line
+  navigation readout that prices legs through it. The per-leg
+  surcharge itself is priced in `ship.js` (`stormFuelFor`), so
+  planner, flight and readout agree by construction.
 - `rival.js` — the rival survey ship RV Duskwings: her seeded
   itinerary between systems, the site she claims at each stop
   (never the last site of a fragment or discovery world, never
@@ -855,6 +902,13 @@ them:
   navigation readout); answering pays 90–160 credits and +75
   score, ignoring it fades the signal into the log. The seeded
   screenshot log now also reads newest-first, as a live log does.
+- **Storm cells.** Shipped 2026-12-05: departures roll priced
+  weather — a solar storm cell over one charted system (violet
+  spiral on the chart, surcharge and clear day in the navigation
+  readout); every leg touching it burns +3.0 fuel, named per leg
+  in the planner, so going around is priced against going
+  through. Staged over Umbral Post at seed 7, clear of every
+  staged route, so no screenshot price moved.
 - **Screenshot cover choice.** The chart shot is the cover. If
   judging favours density, the signal shot — banner, route, and
   a fuller log — may be the stronger first frame.
@@ -886,6 +940,7 @@ a fresh smoke run and a dossier rebuild after each change.
 | Fuel per distance unit | 0.55 | config.js |
 | Days per distance unit | 0.9 | config.js |
 | Ion drive fuel factor | ×0.75 | ship.js |
+| Charted-lane fuel factor | ×0.85 | config.js |
 | Landing cost | 1 day | main.js |
 | Refuel price | 1.2 cr per unit | main.js |
 | Repair price | 1.5 cr per point | main.js |
@@ -940,6 +995,9 @@ a fresh smoke run and a dossier rebuild after each change.
 | Distress beacon chance | 35% per launch | distress.js |
 | Distress reward | 90–160 cr | config.js |
 | Distress lifetime | 18 days | config.js |
+| Storm cell chance | 40% per launch | storms.js |
+| Storm surcharge | +3.0 fuel per touching leg | config.js |
+| Storm lifetime | 14 days | config.js |
 | Guild contracts open at once | 2 | contracts.js |
 | Guild contract rewards | 55–90 cr | config.js |
 | Rival survey pause | 12 s per stop | config.js |
