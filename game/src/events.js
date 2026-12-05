@@ -5,6 +5,7 @@
 import { EVENT_KINDS } from './config.js';
 import { pick, chance } from './rng.js';
 import { applyHazard } from './ship.js';
+import { distanceBetween } from './sector.js';
 
 export function makeLog() {
   return [];
@@ -36,6 +37,39 @@ export function rollVoyageEvent(rng, ship, day, log) {
 
 export function recordDiscovery(log, day, discovery) {
   logEntry(log, day, `Discovery — ${discovery.title}`, discovery.text, 'discovery');
+}
+
+// A discovery changes the next move: each one pays out in credits, fuel,
+// hull, or a freshly charted system, and the card the player reads says
+// exactly what changed. Returns the one-line summary for that card.
+export function applyDiscoveryEffect(state, discovery) {
+  const { ship, sector } = state;
+  if (discovery.effect === 'credits') {
+    ship.credits += discovery.amount;
+    return `${discovery.effectText}: +${discovery.amount} cr.`;
+  }
+  if (discovery.effect === 'fuel') {
+    ship.fuel = Math.min(ship.maxFuel, ship.fuel + discovery.amount);
+    return `${discovery.effectText}: +${discovery.amount} fuel.`;
+  }
+  if (discovery.effect === 'hull') {
+    ship.hull = Math.min(ship.maxHull, ship.hull + discovery.amount);
+    return `${discovery.effectText}: +${discovery.amount} hull.`;
+  }
+  if (discovery.effect === 'reveal') {
+    const here = sector.systems.find((s) => s.id === ship.atSystem);
+    const uncharted = sector.systems.filter((s) => !s.charted && s.id !== ship.atSystem);
+    if (here && uncharted.length) {
+      uncharted.sort((a, b) => distanceBetween(here, a) - distanceBetween(here, b));
+      const found = uncharted[0];
+      found.charted = true;
+      state.stats.charted = sector.systems.filter((s) => s.charted).length;
+      return `${discovery.effectText}: ${found.name} is charted.`;
+    }
+    ship.credits += 40;
+    return `${discovery.effectText}: the guild pays 40 cr for the bearing.`;
+  }
+  return discovery.effectText || '';
 }
 
 export function recordFragment(log, day, count, needed) {

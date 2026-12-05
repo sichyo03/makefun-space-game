@@ -1,6 +1,9 @@
 // Planet survey: the surface half of the game. The rover drives between
 // sites on a generated surface, scans them, and brings samples back —
 // plus, on the right worlds, an Amber Fragment or a named discovery.
+// Every world kind grows its own terrain (makeTerrain): wave bands and
+// islands on oceans, lava flows on volcanic worlds, crystal clusters
+// on crystal worlds — so a landing reads as its kind in one frame.
 
 import { range, intRange } from './rng.js';
 
@@ -17,11 +20,63 @@ export function makeSurface(rng, planet) {
     planet,
     rocks,
     dunes,
+    terrain: makeTerrain(rng, planet.kind),
     rover: { x: 0.5, y: 0.78, angle: -Math.PI / 2, track: [] },
     scanRing: 0,
     message: '',
     done: false,
   };
+}
+
+// Per-kind terrain: the shapes that make a surface read as its world.
+// Positions are normalized surface coordinates from the seeded stream,
+// so a seed always lands on the same shore, flow or ruin field.
+export function makeTerrain(rng, kind) {
+  const features = [];
+  const scatter = (type, count, make) => {
+    for (let i = 0; i < count; i++) features.push({ type, ...make() });
+  };
+  if (kind === 'ocean') {
+    scatter('island', 3, () => ({ x: range(rng, 0.08, 0.62), y: range(rng, 0.4, 0.88), w: range(rng, 0.045, 0.09), h: range(rng, 0.014, 0.028) }));
+    scatter('wave', 14, () => ({ x: range(rng, 0.03, 0.66), y: range(rng, 0.36, 0.95), w: range(rng, 0.04, 0.1), phase: range(rng, 0, 6.28) }));
+    scatter('foam', 10, () => ({ x: range(rng, 0.03, 0.66), y: range(rng, 0.36, 0.95), w: range(rng, 0.02, 0.05) }));
+  } else if (kind === 'desert') {
+    scatter('ridge', 5, () => ({ x: range(rng, 0.02, 0.5), y: range(rng, 0.38, 0.9), w: range(rng, 0.18, 0.34) }));
+    scatter('mesa', 3, () => ({ x: range(rng, 0.06, 0.58), y: range(rng, 0.36, 0.6), w: range(rng, 0.08, 0.16), h: range(rng, 0.05, 0.1) }));
+  } else if (kind === 'ice') {
+    scatter('crack', 4, () => ({ pts: makePath(rng, 6, range(rng, 0.4, 0.85), 0.05) }));
+    scatter('shard', 8, () => ({ x: range(rng, 0.04, 0.64), y: range(rng, 0.38, 0.94), s: range(rng, 0.012, 0.03), rot: range(rng, 0, 3.14) }));
+  } else if (kind === 'jungle') {
+    scatter('river', 1, () => ({ pts: makePath(rng, 7, range(rng, 0.5, 0.7), 0.09), w: range(rng, 0.03, 0.05) }));
+    scatter('canopy', 10, () => ({ x: range(rng, 0.03, 0.66), y: range(rng, 0.36, 0.95), r: range(rng, 0.025, 0.055) }));
+  } else if (kind === 'volcanic') {
+    scatter('cone', 2, () => ({ x: range(rng, 0.1, 0.55), y: range(rng, 0.34, 0.5), w: range(rng, 0.09, 0.15), h: range(rng, 0.07, 0.12) }));
+    scatter('flow', 3, () => ({ pts: makePath(rng, 7, range(rng, 0.45, 0.8), 0.07) }));
+    scatter('ember', 12, () => ({ x: range(rng, 0.03, 0.66), y: range(rng, 0.38, 0.95), r: range(rng, 0.002, 0.005), phase: range(rng, 0, 6.28) }));
+  } else if (kind === 'crystal') {
+    scatter('cluster', 6, () => ({ x: range(rng, 0.05, 0.63), y: range(rng, 0.4, 0.92), s: range(rng, 0.02, 0.045) }));
+    scatter('facet', 8, () => ({ x: range(rng, 0.04, 0.65), y: range(rng, 0.38, 0.95), s: range(rng, 0.008, 0.02), rot: range(rng, 0, 3.14) }));
+  } else if (kind === 'gas') {
+    scatter('band', 6, () => ({ x: range(rng, 0.05, 0.4), y: range(rng, 0.36, 0.92), w: range(rng, 0.2, 0.45), h: range(rng, 0.025, 0.05) }));
+    scatter('storm', 1, () => ({ x: range(rng, 0.2, 0.5), y: range(rng, 0.45, 0.7), r: range(rng, 0.05, 0.08) }));
+  } else {
+    scatter('wall', 4, () => ({ x: range(rng, 0.05, 0.55), y: range(rng, 0.4, 0.85), w: range(rng, 0.06, 0.14), h: range(rng, 0.03, 0.07) }));
+    scatter('column', 5, () => ({ x: range(rng, 0.05, 0.62), y: range(rng, 0.42, 0.9), h: range(rng, 0.04, 0.09) }));
+    scatter('rubble', 10, () => ({ x: range(rng, 0.04, 0.65), y: range(rng, 0.38, 0.95), s: range(rng, 0.008, 0.02), rot: range(rng, 0, 3.14) }));
+  }
+  return features;
+}
+
+// A short wandering path across the surface, for cracks, lava flows
+// and rivers: starts at the left edge and steps right with jitter.
+function makePath(rng, steps, yBase, jitter) {
+  const pts = [];
+  let y = yBase;
+  for (let i = 0; i < steps; i++) {
+    pts.push([0.03 + (0.64 * i) / (steps - 1), y]);
+    y = clamp(y + range(rng, -jitter, jitter), 0.34, 0.96);
+  }
+  return pts;
 }
 
 export function driveRover(surface, keys, dt) {

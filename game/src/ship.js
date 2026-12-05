@@ -33,6 +33,38 @@ export function canAffordRoute(ship, cost) {
   return ship.fuel >= cost.fuel;
 }
 
+// The route planner: prices the direct leg and, alongside it, the best
+// two-hop alternative through a station — leg one on the fuel already
+// aboard, a refuel at the stop (priced at the station's rate), then leg
+// two on a full tank. A far system the tanks cannot reach directly can
+// still be reached in two hops, and the planner shows both prices so
+// the captain chooses with the numbers in front of them.
+export function planRoute(ship, sector, from, to) {
+  const directCost = routeCost(ship, from, to);
+  const direct = { cost: directCost, affordable: canAffordRoute(ship, directCost) };
+  let via = null;
+  for (const stop of sector.systems) {
+    if (!stop.station || stop.id === from.id || stop.id === to.id) continue;
+    const leg1 = routeCost(ship, from, stop);
+    const leg2 = routeCost(ship, stop, to);
+    if (leg1.fuel > ship.fuel || leg2.fuel > ship.maxFuel) continue;
+    const totalFuel = Math.round((leg1.fuel + leg2.fuel) * 10) / 10;
+    const totalDays = leg1.days + leg2.days;
+    if (!via || totalFuel < via.totalFuel || (totalFuel === via.totalFuel && totalDays < via.totalDays)) {
+      const fuelAfterLeg1 = ship.fuel - leg1.fuel;
+      via = {
+        stop, leg1, leg2, totalFuel, totalDays,
+        refuelCost: Math.ceil((ship.maxFuel - fuelAfterLeg1) * 1.2),
+      };
+    }
+  }
+  return { direct, via };
+}
+
+export function planReachable(plan) {
+  return plan.direct.affordable || plan.via !== null;
+}
+
 export function beginFlight(ship, from, to, cost) {
   ship.fuel = Math.max(0, ship.fuel - cost.fuel);
   ship.atSystem = null;
@@ -74,9 +106,17 @@ export function addCargo(ship, item) {
   return true;
 }
 
-export function sellCargo(ship) {
+// What the hold is worth at a station market right now: face value
+// per sample, or 1.5× with the survey lab fitted. The station panel
+// prints this as the cargo manifest, so the price of the next sale
+// is known before the captain commits to the route.
+export function cargoValue(ship) {
   const labFactor = ship.upgrades.has('lab') ? 1.5 : 1;
-  const total = ship.cargo.reduce((sum, item) => sum + Math.round(item.value * labFactor), 0);
+  return ship.cargo.reduce((sum, item) => sum + Math.round(item.value * labFactor), 0);
+}
+
+export function sellCargo(ship) {
+  const total = cargoValue(ship);
   ship.credits += total;
   ship.cargo = [];
   return total;

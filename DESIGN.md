@@ -6,7 +6,7 @@ Amber Reach: Survey of the Far Sector is a single-player space
 exploration game that runs in a desktop browser. It is drawn on one
 1280×720 canvas with the plain Canvas 2D API. There is no game engine,
 no third-party library, and no network traffic: the whole game is a
-folder of static files (`game/index.html` plus twelve JavaScript ES
+folder of static files (`game/index.html` plus thirteen JavaScript ES
 modules under `game/src/`) that a browser can open offline.
 
 The player commands a small survey ship, the SSV Kestrel-9, sent into
@@ -63,11 +63,14 @@ record them. Each discovery is a small mystery with no explanation
 attached, which suits a game about looking at things rather than
 fighting them.
 
-The tone is quiet and slightly melancholic. There is no combat, no
-enemy, and no rival captain. The opposition is distance, weather,
-and the calendar. That choice keeps the interface honest: the game
-is about route planning under scarcity, and the fiction supports
-exactly that.
+The tone is quiet and slightly melancholic. There is no combat and
+no enemy — but there is a rival captain: Capt. I. Marsh of the RV
+Duskwings is surveying the same sector on her own itinerary, and a
+site she claims first pays nothing. The opposition is distance,
+weather, the calendar, and her. That choice keeps the interface
+honest: the game is about route planning under scarcity, and the
+fiction supports exactly that — the rival only makes the scarcity
+visible, one claimed site at a time.
 
 ## 3. The sector: seeded generation
 
@@ -75,9 +78,12 @@ The entire sector is generated from a single integer seed by
 `generateSector` in `sector.js`. Nothing about the Reach is
 hand-placed except the home system and the signal's home. Given the
 same seed, every run produces the same chart, the same worlds, the
-same hidden fragments, and the same discoveries. The default seed
-is 7, and the page accepts a `?seed=` query parameter so a player
-can replay a known sector or try a fresh one.
+same hidden fragments, and the same discoveries. With no seed in the
+URL the page flies the daily expedition — the seed is the UTC date
+as YYYYMMDD, so every captain that day gets the same Reach and
+scores stay comparable. A player can replay a known sector with
+`?expedition=AR-YYYYMMDD` (or `AR-SEED-<n>`) or a raw `?seed=`;
+the screenshot scenes pin seed 7, so their frames never move.
 
 ### 3.1 The random stream
 
@@ -179,6 +185,16 @@ The right-hand panel carries the objectives, the navigation
 readout, and the discovery log, so planning and history share one
 view.
 
+The Reach is divided into four named regions, one per chart
+quadrant — the Pale Verge (north-west), the Cinder Shoals
+(north-east), Low Amber (south-west) and the Quiet Deep
+(south-east). A system's region is pure position (`regionFor` in
+`sector.js`, no draws from the seeded stream, so no seed's layout
+moves): the chart prints each name faintly in its quadrant under
+the systems, and the navigation readout names the region the ship
+is sitting in ("At: Kestrel Deep · Quiet Deep"), so a route is
+also a journey between named places.
+
 Route plotting is mouse-driven. Clicking a system within a 26-pixel
 pick radius selects it as the destination. The game immediately
 prices the leg: distance is the straight-line pixel distance
@@ -191,6 +207,24 @@ with its price written at the midpoint — amber when the ship can
 afford it, red when it cannot, with a warning buzz and a red
 readout in the navigation panel if the tanks are too dry. Pressing
 Enter engages the drive.
+
+Since 2026-12-04 the readout is a planner, not a price tag. Every
+plotted destination is priced twice: the direct leg, and the best
+two-hop alternative through a station — leg one on the fuel already
+aboard, a refuel at the stop priced at the station's rate, then leg
+two on a full tank. When the direct leg is out of range the chart
+draws the chain instead (the impossible direct line stays faint
+underneath), the panel lists both prices side by side, and Enter
+flies leg one to the stop. A system the tanks cannot reach in one
+jump is no longer a dead end; it is a decision about where to stop.
+
+Chart labels are kept sparse on purpose. Every label carries a
+dark halo so it stays readable over star glows and route lines,
+and the "worlds · surveyed" second line prints only under the
+system the ship occupies and the plotted destination — the two
+being weighed. The side panel carries the same counts for every
+other system, so nothing is hidden; the chart's centre simply
+stays legible instead of stacking a label block under every star.
 
 Two design points matter here. First, the price is always visible
 before commitment; there is no hidden cost and no surprise on
@@ -210,7 +244,19 @@ smoothstep-eased path (the classic t²(3 − 2t) curve) from its
 starting point to the destination over a duration of
 max(1.2, distance / 6) seconds. The ship's heading follows its
 velocity, a short engine trail of up to 26 fading points is drawn
-behind it, and the exhaust flame flickers. A voyage event may be
+behind it, and the exhaust flame flickers. The Kestrel-9 is drawn
+large enough to know at chart scale — a long survey hull with swept
+sensor wings, an amber cargo spine and a glass canopy — and while
+she is under way a pale velocity vector runs ahead of her nose
+along her true drift, its length growing with speed, so thrust and
+drift read even in a still frame and the captain always sees where
+the ship is actually heading, not only where the nose points. The
+vector, the engine trail and the scan pulse are drawn bold — thick
+glowing strokes with chevrons, an arrowhead and ring ticks — so
+thrust, drift and a scan that answers stay legible when the frame
+is shrunk to thumbnail size. The hull carries a dark rim so the
+silhouette stays separate from the orbit rings, scan rings and star
+glows it flies over. A voyage event may be
 rolled at departure (see section 12). On arrival the destination
 is marked charted and visited, an arrival entry is written to the
 log, cargo is sold automatically if the system has a station, and
@@ -247,9 +293,11 @@ across the whole Reach. A player who scans methodically can find
 all five fragment hosts without landing on every world, at the
 price of the travel needed to reach each system.
 
-The orbit view labels each planet with its scan state (unscanned,
-scanned n/3, or surveyed), so the player can see at a glance what
-remains unknown in the current system.
+The orbit view labels each planet with its name, alternating above
+and below the world so the labels spread instead of stacking, and
+adds its scan state (scanned n/3, or surveyed) once scanning has
+begun, so the player can see at a glance what remains unknown in
+the current system.
 
 ## 7. Landing and rover surveys
 
@@ -259,7 +307,17 @@ generated on the spot from the same seeded stream: 80 rocks and 7
 dunes scattered over a ground band, a sky gradient, a sun disc,
 and a three-colour palette chosen by planet kind — deep blue and
 pale foam for ocean worlds, rust and ember for volcanic ones,
-violet for crystal worlds, and so on for all eight kinds.
+violet for crystal worlds, and so on for all eight kinds. On top
+of the palette, each kind grows its own terrain (`makeTerrain` in
+`survey.js`, drawn by `drawTerrain` and its eight per-kind helpers
+in `render.js`): wave bands, foam and sandbar islands on oceans;
+dune ridges and mesas on deserts; cracks and ice shards on ice
+worlds; a river and canopy blobs in jungles; glowing lava flows,
+cones and embers on volcanic worlds; crystal clusters and facets
+on crystal worlds; cloud bands and a storm oval on gas giants;
+broken walls, columns and rubble on ruined worlds. Oceans and
+cloud decks skip the boulders. The shapes are seeded like
+everything else, so a seed always lands on the same shore.
 
 The rover is driven with WASD or the arrow keys at a fixed speed
 in normalized surface coordinates, clamped to the ground area. It
@@ -282,6 +340,18 @@ its own banner. Both rewards require only a single collected site,
 so a quick touchdown can claim them; a full clear of all sites is
 worth more samples but is never mandatory. That keeps the surface
 game snappy: the player chooses how greedy to be on each world.
+
+The surface view also carries a sector overview inset pinned to
+its sky (`sectorOverview` + `drawSectorOverview` in `render.js`):
+the whole Reach in miniature — charted stars lit, uncharted dim,
+stations ringed blue, your system ringed green, the rival a
+magenta dot with her heading, an open distress call pulsing amber,
+the Signal marked orange — with the charted count and the number
+of systems still uncharted. The surface is the one view with no
+map of space in it; the inset keeps the uncharted remainder, the
+reason to keep going further, in the same frame as the rover. A
+site marker that would land under the inset is redrawn on top of
+it, so the overview never hides what the rover drives to.
 
 ## 8. Discoveries
 
@@ -352,7 +422,14 @@ The upgrades are:
 - Survey lab (150 cr): samples sell for 50% more.
 
 The station panel lists all six with prices and effects, greying
-out the ones already installed. The upgrade set is tuned so that
+out the ones already installed. Above them stands the market
+board: a cargo manifest pricing each sample in the hold (face
+value, or 1.5× with the survey lab) and the sell-all total, so a
+docked captain reads what the cargo will fetch before choosing
+between refuel, repair and the next upgrade. The manifest fits
+in two lines — up to three samples priced by name, a "+N more"
+count when the hold runs deeper, and the sell-all total — so a
+full hold never pushes the discovery log off the panel. The upgrade set is tuned so that
 no single purchase trivializes the game: the ion drive stretches
 range but does not remove the need for stations; the tanks add
 reach but cost most of a starting purse; the lab pays for itself
@@ -398,6 +475,18 @@ yields 60 credits of salvage. A comet crossing refines into 12
 fuel, capped at tank capacity. A signal lead is pure flavour — a
 log entry noting that the pulse has resolved into a bearing.
 
+Departures also roll for a distress beacon (35%, from its own
+seeded stream, at most one open at a time). A freighter in trouble
+lights a beacon at a charted system — never the system just left,
+never the Signal Source — paying 90–160 credits to whoever
+arrives before it fades 18 days later. The chart draws pulsing
+rings around the calling system and the navigation readout leads
+with the call, its reward and its fade day, so the detour is
+weighed against the plotted route in fuel and days before the
+drive engages. Arriving answers the call (credits, a rescue
+tally, +75 score); letting the day pass fades the signal into
+the log.
+
 The log is the game's memory. Entries are prepended, capped at
 40, and colour-coded by kind: dim grey for information, green for
 finds, orange for hazards, amber for discoveries, pale gold for
@@ -411,13 +500,21 @@ watching what it bothers to record.
 ## 13. HUD and objectives
 
 The heads-up display has three parts. The top bar shows the game
-title and six readouts: fuel and hull as gauges (turning red below
-22%), and credits, day, cargo, fragments, and charted count as
-numbers. The side panel stacks the mission objectives (five
+title, the expedition code (`AR-YYYYMMDD` for the daily sector,
+`AR-SEED-<n>` otherwise), and six readouts: fuel and hull as gauges
+(turning red below 22%), and credits, day, cargo, fragments, and
+charted count as numbers. The side panel repeats the expedition
+code above the mission objectives (five
 checklist items: fragments, charting, discoveries, reaching the
-Signal, and the day limit), the navigation readout (current
+Signal, and the day limit, plus a race line — samples collected
+against the rival's claimed sites, with her current heading), the
+guild contracts board (two open contracts, each naming its work,
+its progress and its credit reward), the
+navigation readout (an open distress call with its reward and
+fade day first, then the current
 system, plotted route with its price, selected planet with its
-scan facts, and station services when docked), and the discovery
+scan facts, and — when docked — the station market board with the
+priced cargo manifest and all six upgrades), and the discovery
 log. A hint strip along the bottom always states the controls
 relevant to the current mode, and a centred banner announces
 major moments — fragment recoveries, discoveries, amber resonance
@@ -429,6 +526,28 @@ is, in the same place at all times. Nothing about the win
 condition is hidden, and the two "soft" objectives (chart all 26
 systems, log all 8 discoveries) are visibly optional because the
 game can be won without them.
+
+Below the objectives sits the guild contracts board. The
+cartographers' guild posts named survey work — ice cores, wreck
+salvage, beacon logs, charting the deep Reach — two contracts
+open at a time, each with a count and a credit reward (55–90 cr).
+Collecting a matching site or charting a new system advances a
+contract; finishing one pays the reward into the ship's credits,
+writes the payment into the discovery log, and posts a fresh
+contract at once. A contract whose work has run out in the
+sector is never posted, so an open contract can always be
+finished. The board deals from its own seeded stream, so the
+contracts a seed offers are part of that seed's sector — and
+every route is plotted against a price, not a hunch.
+
+The chart itself carries the survey standings in its lower-left
+corner: both captains ranked by sites claimed (the leader first,
+with the margin — "YOU LEAD BY 2"), each with her worked-world
+tally, the rival's current heading, and her last claim named
+with its day. The objectives' race line stays the at-a-glance
+summary; the standings board is the detail behind it, so the
+next route is plotted against a table, not a hunch about the
+race.
 
 Accessibility touches are modest but present: the canvas carries
 an aria-label describing the game, and a visually hidden status
@@ -446,11 +565,21 @@ The expedition ends in one of four ways:
 - Time out: the day counter passes 120.
 - Stranding: fuel reaches zero in a system without a station.
 
-The end screen reports days used, systems charted, worlds
-surveyed, samples collected, discoveries logged, fragments
-recovered, credits held, and the final score. Pressing Enter
-reloads the page for a fresh expedition (with the same seed unless
-the URL says otherwise).
+The end screen reports the expedition code, days used, systems
+charted, worlds surveyed, samples collected, discoveries logged,
+fragments recovered, guild contracts completed, rescues
+answered, expedition feats earned (of 12), credits held,
+the rival's claimed sites, and
+the final score — the code plus the score is the shareable result
+of a daily run. Out-surveying the rival (more samples than her
+claimed sites) adds a flat 150 to the final score, each
+completed guild contract adds 50, each answered distress
+beacon adds 75, and each of the twelve expedition feats — named
+milestones for charting, hauling, discovering, rescuing and
+out-surveying the rival, checked against the expedition's own
+numbers and logged the moment they land — adds 40. Pressing
+Enter reloads the page for a fresh expedition (with the same seed
+unless the URL says otherwise).
 
 The three losing conditions map to the three scarcities, and each
 is telegraphed well in advance by the HUD: the hull gauge reddens,
@@ -466,20 +595,26 @@ Determinism is a hard requirement, not a nicety: the entry's
 screenshots must be real renders of the game's own code, identical
 on every load. Two mechanisms provide it.
 
-First, the seed. The page reads `?seed=` (default 7) and builds
-one random stream from it. Sector generation, starfield
+First, the seed. The page resolves it most-explicit-first — a
+shared expedition code (`?expedition=`, parsed by
+`seedFromExpeditionCode` in `rng.js`), then a raw `?seed=`, then
+today's daily seed (`dailySeed`, the UTC date as YYYYMMDD) — and
+builds one random stream from it. Sector generation, starfield
 placement, surface generation, and voyage events all draw from
-that stream, so a given URL always produces the same Reach.
+that stream, so a given URL always produces the same Reach, and
+the code `expeditionCode` prints in the HUD, on the title screen
+and on the end screen names that Reach exactly.
 
 Second, the `?shot=` scenes in `shots.js`. Passing
 `?shot=title|chart|survey|signal|end` puts the game into a fixed,
-seeded moment: a mid-expedition state (day 34, fuel 62, hull 84,
+seeded moment: a mid-expedition state (day 34, fuel 20, hull 84,
 386 credits, two fragments, three samples in the hold, the deep
 scanner installed, seven systems charted, five seeded log entries)
-dressed per scene — a plotted route and a fully scanned planet for
-the chart shot, a rover mid-survey with one site already collected
-for the survey shot, a fragment banner and a route to the Signal
-Source for the signal shot. The file `shots.json` maps the four
+dressed per scene — a two-hop refuel route to Vigil and a fully
+scanned planet for the chart shot, a rover mid-survey with one site already collected
+for the survey shot, a fragment banner, a dock at Tallow Prime
+with the station market board pricing the hold, and the final
+hop to the Signal Source plotted for the signal shot. The file `shots.json` maps the four
 submitted screenshots to their queries (all at seed 7), so anyone
 can reproduce the exact frames by opening the same URLs. The
 screenshots were rendered headlessly from those URLs; they are
@@ -493,18 +628,19 @@ pulsing rings) but never game state.
 
 ## 16. Module map
 
-The twelve modules under `game/src/` each own one concern:
+The sixteen modules under `game/src/` each own one concern:
 
 - `rng.js` — the seeded generator and its helpers (range,
   integer range, pick, shuffle, chance). Everything random in
   the game passes through here.
 - `config.js` — static data: viewport, mission numbers, the 26
   system names, 8 planet kinds, 8 site kinds, 8 discoveries,
-  6 upgrades, 5 voyage events, and the feature list shown on
+  6 upgrades, 5 voyage events, the rival's constants, the 10
+  guild contract templates, and the feature list shown on
   the title screen.
 - `sector.js` — sector generation (layout, worlds, sites,
-  specials) plus lookups: system by id, distance between
-  systems, charted and world counts.
+  specials, the four named regions) plus lookups: system by id,
+  distance between systems, charted and world counts.
 - `ship.js` — the Kestrel-9's state and physics: route pricing,
   affordability, eased flight with trail, cargo handling and
   sale, hazard damage, upgrade purchase.
@@ -525,9 +661,27 @@ The twelve modules under `game/src/` each own one concern:
   surfaces, rover, title and end screens, panels and labels.
   Reads state, never changes it (except caching planet screen
   positions for hit-testing).
-- `hud.js` — the top bar gauges, objectives, navigation
+- `hud.js` — the top bar gauges, objectives, guild contracts
+  board, navigation
   readout, station services, discovery log, controls hint,
   and banners.
+- `contracts.js` — the cartographers' guild contracts: dealing
+  two open contracts from their own seeded stream, refusing
+  work the sector can no longer supply, advancing them on site
+  collections and new charting, and paying rewards into the
+  ship's credits with a log entry.
+- `distress.js` — distress beacons: rolling a call on departure
+  from its own seeded stream (charted systems only, one at a
+  time), paying the posted reward on arrival, fading an
+  unanswered call after its lifetime, and the one-line
+  navigation readout that prices the detour.
+- `rival.js` — the rival survey ship RV Duskwings: her seeded
+  itinerary between systems, the site she claims at each stop
+  (never the last site of a fragment or discovery world, never
+  the world under the player's rover), and the claim log entries.
+- `feats.js` — the twelve expedition feats: named milestones
+  checked against the expedition's own numbers, each paying
+  score and a log entry the moment it lands.
 - `shots.js` — the deterministic screenshot scenes described
   in section 15.
 - `main.js` — the entry point and state machine: owns the
@@ -563,7 +717,7 @@ the dossier — a property verified in section 18.
 The entry was verified before hand-in, and the checks are cheap
 enough to rerun after any change:
 
-- `node --check` passes on all twelve game modules.
+- `node --check` passes on all thirteen game modules.
 - A headless Chrome smoke test loads the game, launches from the
   title screen, plots a route, flies, and arrives, with no page
   errors. The `?shot=chart&seed=7` scene also renders cleanly
@@ -633,22 +787,74 @@ without making outcomes feel arbitrary.
 Known weak spots, roughly in the order a maintainer might attack
 them:
 
-- **Chart label crowding.** Planet names and status labels in the
-  orbit view can overlap near the current system. Staggering
-  labels vertically or shrinking orbit labels would help.
-- **Richer surfaces.** The surface view is sparsest on ocean
-  worlds. Per-kind terrain features drawn as shapes — wave bands
-  on oceans, lava flows on volcanic worlds, crystal clusters on
-  crystal worlds — would make each landing feel distinct.
-- **A discovery moment.** Discoveries currently get a banner and
-  a log entry. A dedicated full-screen discovery card would give
-  them more weight and would make a strong additional screenshot.
+- **Chart label crowding.** Shipped 2026-12-04: chart labels carry
+  a dark halo, the worlds/surveyed second line prints only for the
+  occupied and targeted systems, planet labels alternate above and
+  below their world, and the scan-state line appears only once
+  scanning has begun — the chart's centre reads clean at a glance.
+- **Richer surfaces.** Shipped 2026-12-04: every planet kind now
+  grows seeded terrain shapes — wave bands and sandbar islands on
+  oceans, lava flows on volcanic worlds, crystal clusters on
+  crystal worlds, and a matching set for the other five kinds —
+  so each landing reads as its world in one frame. The survey
+  screenshot stages an ocean shore with all three sites in frame.
+- **A discovery moment.** Shipped 2026-12-04: discoveries and
+  fragments now open a full-screen discovery card (per-discovery
+  motif, story, and a stated expedition effect — credits, fuel,
+  hull, or a newly charted system) before the player returns to
+  the chart; it is also the third screenshot.
 - **A bigger ship.** The Kestrel-9 is small on the chart. A
   larger silhouette and a velocity vector during flight would
   sell the journey better.
-- **Route planning depth.** A minimap strip and a two-hop planner
-  that shows refuel options along the way would deepen the
-  navigation game for players who enjoy optimization.
+- **Route planning depth.** Shipped 2026-12-04: the navigation
+  readout prices every destination twice — direct, and the best
+  two-hop chain through a refuel station with per-leg fuel/day
+  figures and the refuel cost — and the chart draws the chain
+  whenever the direct leg is out of range. Shipped 2026-12-05:
+  the minimap strip arrived as the sector overview inset on the
+  surface view (section 7) — the whole Reach in miniature beside
+  the rover, charted count and uncharted remainder included.
+- **Expedition feats.** Shipped 2026-12-05: twelve named feats
+  (First Chart through Station Regular) checked against the
+  expedition's own numbers, logged as they land, counted in the
+  top bar of every frame and reported on the end screen.
+- **Daily expedition code.** Shipped 2026-12-04: with no seed in
+  the URL the game flies the day's sector (UTC date seed, code
+  `AR-YYYYMMDD` in the top bar, the side panel, the title screen
+  and the end screen), and `?expedition=` flies any shared code —
+  one sector a day for every captain, scores comparable.
+- **Rival captain.** Shipped 2026-12-05: the RV Duskwings works
+  the same sector on her own seeded itinerary — violet hull and
+  dashed heading on the chart, one claimed site per stop (never
+  the last site of a fragment or discovery world), claims in the
+  log, a race line in the objectives, and her tally on the end
+  screen. She only moves while the chart is up, so a careful
+  surface survey is never punished from off-screen.
+- **Survey standings.** Shipped 2026-12-05: the chart's
+  lower-left corner ranks both captains by sites claimed —
+  leader first with the margin, worked-world tallies, the
+  rival's heading and her last claim with its day — so the race
+  behind the objectives' one-line summary is readable in full
+  in every chart frame.
+- **Guild contracts.** Shipped 2026-12-05: the cartographers'
+  guild posts two named survey contracts at a time (10 templates:
+  planet-kind, site-kind, charting and sample work, 55–90 cr
+  rewards) in a board between the objectives and the navigation
+  readout; finishing one pays at once, logs the payment, and
+  posts a replacement, and work the sector can no longer supply
+  is never offered.
+- **Station market board.** Shipped 2026-12-05: docking prints a
+  cargo manifest above the upgrade list — each sample priced,
+  the sell-all total with the survey-lab factor applied — and the
+  signal screenshot now stages the dock at Tallow Prime, so the
+  market and all six upgrades are visible in the submitted
+  frames, not only in the source outline.
+- **Distress beacons.** Shipped 2026-12-05: departures roll a
+  priced interruption — a freighter's beacon at a charted system
+  (pulsing rings on the chart, reward and fade day leading the
+  navigation readout); answering pays 90–160 credits and +75
+  score, ignoring it fades the signal into the log. The seeded
+  screenshot log now also reads newest-first, as a live log does.
 - **Screenshot cover choice.** The chart shot is the cover. If
   judging favours density, the signal shot — banner, route, and
   a fuller log — may be the stronger first frame.
@@ -728,6 +934,16 @@ a fresh smoke run and a dossier rebuild after each change.
 | Score: discovery | 120 | main.js |
 | Score: fragment | 250 | main.js |
 | Score: victory bonus | 1000 | main.js |
+| Score: out-survey the rival | 150 | main.js |
+| Score: guild contract completed | 50 | main.js |
+| Score: distress rescue answered | 75 | main.js |
+| Distress beacon chance | 35% per launch | distress.js |
+| Distress reward | 90–160 cr | config.js |
+| Distress lifetime | 18 days | config.js |
+| Guild contracts open at once | 2 | contracts.js |
+| Guild contract rewards | 55–90 cr | config.js |
+| Rival survey pause | 12 s per stop | config.js |
+| Rival cruise speed | 0.75× player | config.js |
 
 ### Upgrade prices
 

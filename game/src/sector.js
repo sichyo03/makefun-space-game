@@ -7,6 +7,37 @@ import { range, intRange, pick, shuffled, chance } from './rng.js';
 
 const CHART = { x: 70, y: 90, w: 760, h: 540 };
 
+// The Reach has four named regions, one per chart quadrant, so a
+// destination is a place with a name and not just a point: the chart
+// prints each name faintly in its quadrant and the navigation
+// readout names the region the ship is sitting in. Pure position —
+// no extra draws from the seeded stream, so every seed keeps the
+// same layout it always had. Anchors are chart fractions; the
+// south-west name sits right of the standings board's corner.
+export const REGIONS = [
+  { name: 'Pale Verge', fx: 0.2, fy: 0.1 },
+  { name: 'Cinder Shoals', fx: 0.8, fy: 0.1 },
+  { name: 'Low Amber', fx: 0.63, fy: 0.94 },
+  { name: 'Quiet Deep', fx: 0.8, fy: 0.9 },
+];
+
+export function regionFor(x, y) {
+  const east = x >= CHART.x + CHART.w / 2;
+  const south = y >= CHART.y + CHART.h / 2;
+  if (!east && !south) return REGIONS[0].name;
+  if (east && !south) return REGIONS[1].name;
+  if (!east && south) return REGIONS[2].name;
+  return REGIONS[3].name;
+}
+
+export function regionAnchors() {
+  return REGIONS.map((region) => ({
+    name: region.name,
+    x: CHART.x + CHART.w * region.fx,
+    y: CHART.y + CHART.h * region.fy,
+  }));
+}
+
 export function generateSector(rng) {
   const names = shuffled(rng, SYSTEM_NAMES);
   const systems = names.map((name, i) => {
@@ -46,6 +77,7 @@ function makeSystem(rng, id, name, x, y) {
   }
   return {
     id, name, x, y,
+    region: regionFor(x, y),
     starColor: pick(rng, ['#ffd9a0', '#fff3c4', '#ffb27a', '#cfe4ff', '#ffc9c9']),
     planets,
     station: chance(rng, 0.18),

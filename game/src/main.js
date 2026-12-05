@@ -3,15 +3,19 @@
 // and runs the frame loop. Deterministic ?shot= scenes live in shots.js.
 
 import { VIEW, MISSION_DAYS, FRAGMENTS_TO_WIN, UPGRADES } from './config.js';
-import { makeRng } from './rng.js';
+import { makeRng, dailySeed, expeditionCode, seedFromExpeditionCode } from './rng.js';
 import { generateSector, systemById } from './sector.js';
-import { makeShip, routeCost, canAffordRoute, beginFlight, stepFlight, addCargo, sellCargo, buyUpgrade } from './ship.js';
+import { makeShip, planRoute, planReachable, beginFlight, stepFlight, addCargo, sellCargo, buyUpgrade } from './ship.js';
 import { makeSurface, driveRover, nearestSite, collectSite, surfaceProgress, scanPlanet } from './survey.js';
-import { makeLog, logEntry, rollVoyageEvent, recordDiscovery, recordFragment, recordArrival, recordSurvey } from './events.js';
-import { drawBackdrop, drawChart, drawPlanetOrbit, drawSurface, drawTitle, drawEnd, makeStars } from './render.js';
+import { makeLog, logEntry, rollVoyageEvent, recordDiscovery, recordFragment, recordArrival, recordSurvey, applyDiscoveryEffect } from './events.js';
+import { drawBackdrop, drawChart, drawPlanetOrbit, drawSurface, drawSectorOverview, drawTitle, drawEnd, drawDiscoveryCard, makeStars } from './render.js';
 import { drawHud, drawControlsHint, drawBanner } from './hud.js';
 import { makeInput, takeClicks, takePresses } from './input.js';
 import { scanPing, discoveryChime, thrustHum, warningBuzz, collectBlip, arrivalChord } from './audio.js';
+import { makeRival, stepRival } from './rival.js';
+import { makeContracts, noteSiteCollected, noteSystemCharted } from './contracts.js';
+import { rollDistress, resolveDistressOnArrival, expireDistress } from './distress.js';
+import { makeFeats, checkFeats, FEAT_SCORE } from './feats.js';
 import { applyShot } from './shots.js';
 
 const canvas = document.getElementById('game');
@@ -22,8 +26,26 @@ const input = makeInput(canvas);
 const status = document.getElementById('status');
 
 const params = new URLSearchParams(location.search);
-const seed = Number(params.get('seed') || 7);
+// Seed resolution, most explicit first: a shared expedition code
+// (?expedition=AR-20261204), then a raw seed (?seed=7 — the screenshot
+// scenes pin seed 7 so their frames never move), then today's daily
+// expedition, so a bare visit always flies the day's sector.
+const expeditionParam = params.get('expedition');
+const seedParam = params.get('seed');
+const codedSeed = expeditionParam ? seedFromExpeditionCode(expeditionParam) : null;
+const daily = codedSeed === null && seedParam === null;
+const seed = codedSeed !== null ? codedSeed : seedParam !== null ? Number(seedParam) || 7 : dailySeed(new Date());
+const expedition = expeditionCode(seed);
 const rng = makeRng(seed);
+// The rival flies her own seeded stream, so her itinerary never
+// perturbs the sector, surface or event draws of the main stream.
+const rivalRng = makeRng((seed ^ 0x9e3779b9) >>> 0);
+// The guild's contract board deals from its own seeded stream too:
+// the contracts a seed offers are part of that seed's sector.
+const contractRng = makeRng((seed ^ 0x85ebca6b) >>> 0);
+// Distress beacons likewise: which freighter calls, and what the
+// answer pays, belongs to the seed — never to the main stream.
+const distressRng = makeRng((seed ^ 0x27d4eb2d) >>> 0);
 
 const state = freshState();
 
@@ -33,8 +55,14 @@ function freshState() {
   const ship = makeShip(home);
   return {
     mode: 'title',
+    seed,
+    expedition,
+    daily,
     sector,
     ship,
+    rival: makeRival(sector, rivalRng),
+    contracts: makeContracts(contractRng, sector),
+    feats: makeFeats(),
     day: 1,
     log: makeLog(),
     currentSystem: home,
@@ -47,14 +75,18 @@ function freshState() {
     scanPulse: 0,
     banner: null,
     bannerUntil: 0,
-    stats: { charted: 1, surveyed: 0, samples: 0, discoveries: 0, reachedSignal: false, score: 0 },
+    discoveryCard: null,
+    distress: null,
+    stats: { charted: 1, surveyed: 0, samples: 0, discoveries: 0, rescues: 0, reachedSignal: false, score: 0 },
     endReason: '',
     time: 0,
   };
 }
 
 const stars = makeStars(rng);
-logEntry(state.log, 1, 'Expedition begins', 'Kestrel-9 departs Vesper Gate. Find the Amber Signal.', 'signal');
+logEntry(state.log, 1, 'Expedition begins', `Kestrel-9 departs Vesper Gate on expedition ${expedition}${daily ? ' (daily)' : ''}. Find the Amber Signal.`, 'signal');
+logEntry(state.log, 1, 'Rival in the Reach', `${state.rival.shipName} (${state.rival.captain}) is surveying the same sector. A site she claims first pays nothing.`, 'rival');
+logEntry(state.log, 1, 'Guild contracts posted', 'The cartographers\' guild pays credits for named survey work. Two contracts stand open.', 'contract');
 if (params.get('shot')) applyShot(state, params.get('shot'), rng);
 
 let last = performance.now();
@@ -73,6 +105,10 @@ function update(dt) {
   const presses = takePresses(input);
   if (state.scanPulse > 0) state.scanPulse = Math.max(0, state.scanPulse - dt * 0.9);
   if (state.surface && state.surface.scanRing > 0) state.surface.scanRing = Math.max(0, state.surface.scanRing - dt * 0.9);
+  // The rival works while the chart is up — including under way —
+  // and holds her position while the rover is down, so a careful
+  // surface survey is never punished from off-screen.
+  if (state.mode === 'chart') stepRival(state, state.rival, rivalRng, dt);
 
   if (state.mode === 'title') {
     if (presses.includes('Enter') || clicks.length) startExpedition();
@@ -80,6 +116,10 @@ function update(dt) {
   }
   if (state.mode === 'end') {
     if (presses.includes('Enter')) location.reload();
+    return;
+  }
+  if (state.discoveryCard) {
+    if (presses.includes('Enter') || presses.includes('Escape') || clicks.length) state.discoveryCard = null;
     return;
   }
   if (state.flight) {
@@ -101,10 +141,15 @@ function updateChart(clicks, presses) {
     const system = nearestSystem(click);
     if (system && system.id !== state.ship.atSystem) {
       const from = systemById(state.sector, state.ship.atSystem);
-      const cost = routeCost(state.ship, from, system);
+      const plan = planRoute(state.ship, state.sector, from, system);
       state.routeTarget = system;
-      state.route = { cost, affordable: canAffordRoute(state.ship, cost) };
-      if (!state.route.affordable) warningBuzz();
+      state.route = { cost: plan.direct.cost, affordable: plan.direct.affordable, plan };
+      // Plotting a route means "travel next": clear any planet pick so
+      // Enter engages the drive (or leg one of the plan) instead of
+      // landing on a planet selected earlier.
+      state.selectedPlanet = null;
+      state.planetFacts = [];
+      if (!planReachable(plan)) warningBuzz();
     }
     const planet = nearestPlanet(click);
     if (planet) {
@@ -114,7 +159,7 @@ function updateChart(clicks, presses) {
   }
   for (const key of presses) {
     if (key === 'Enter' && state.selectedPlanet && state.currentSystem) landOn(state.selectedPlanet);
-    else if (key === 'Enter' && state.routeTarget && state.route && state.route.affordable) launch();
+    else if (key === 'Enter' && state.routeTarget && state.route && state.route.plan && planReachable(state.route.plan)) launch();
     else if (key === 'e' || key === 'E') scanSelected();
     else if ((key === 'f' || key === 'F') && state.currentSystem && state.currentSystem.station) refuel();
     else if ((key === 'r' || key === 'R') && state.currentSystem && state.currentSystem.station) repair();
@@ -146,11 +191,29 @@ function nearestPlanet(point) {
 
 function launch() {
   const from = systemById(state.sector, state.ship.atSystem);
+  const plan = state.route.plan;
+  if (plan && !plan.direct.affordable && plan.via) {
+    // Two-hop plan: fly leg one to the refuel stop now; the captain
+    // refuels there and plots leg two to the final target on arrival.
+    state.flight = beginFlight(state.ship, from, plan.via.stop, plan.via.leg1);
+    state.day += plan.via.leg1.days;
+    state.selectedPlanet = null;
+    thrustHum();
+    logEntry(state.log, state.day, `Leg 1 of 2 — via ${plan.via.stop.name}`,
+      `Refuel at ${plan.via.stop.name} (~${plan.via.refuelCost} cr), then on to ${state.routeTarget.name}.`, 'info');
+    rollVoyageEvent(rng, state.ship, state.day, state.log);
+    expireDistress(state);
+    rollDistress(state, distressRng);
+    checkEnd();
+    return;
+  }
   state.flight = beginFlight(state.ship, from, state.routeTarget, state.route.cost);
   state.day += state.route.cost.days;
   state.selectedPlanet = null;
   thrustHum();
   rollVoyageEvent(rng, state.ship, state.day, state.log);
+  expireDistress(state);
+  rollDistress(state, distressRng);
   checkEnd();
 }
 
@@ -165,12 +228,15 @@ function arrive() {
   system.charted = true;
   state.stats.charted = state.sector.systems.filter((s) => s.charted).length;
   recordArrival(state.log, state.day, system);
+  if (firstVisit) noteSystemCharted(state, contractRng);
   if (system.signal) state.stats.reachedSignal = true;
   if (firstVisit) arrivalChord();
   if (system.station) {
     const sold = sellCargo(state.ship);
     if (sold > 0) logEntry(state.log, state.day, 'Cargo sold', `Samples sold for ${sold} cr at ${system.name}.`, 'find');
   }
+  resolveDistressOnArrival(state, system);
+  expireDistress(state);
   status.textContent = `Arrived at ${system.name}.`;
 }
 
@@ -215,6 +281,8 @@ function updateSurface(presses, dt) {
         } else {
           surface.message = 'Cargo hold full — sell at a station.';
         }
+        const finished = noteSiteCollected(state, contractRng, surface.planet, site);
+        if (finished) surface.message = `Contract complete — ${finished.title}: +${finished.reward} cr.`;
       } else {
         surface.scanRing = 1;
         scanPing();
@@ -231,19 +299,42 @@ function leaveSurface() {
   planet.surveyed = progress.taken > 0;
   if (planet.surveyed) state.stats.surveyed++;
   recordSurvey(state.log, state.day, planet, progress.taken);
+  let card = null;
   if (planet.fragment && !planet.fragmentTaken && progress.taken >= 1) {
     planet.fragmentTaken = true;
     state.ship.fragments++;
     recordFragment(state.log, state.day, state.ship.fragments, FRAGMENTS_TO_WIN);
-    showBanner('AMBER FRAGMENT RECOVERED', `${state.ship.fragments} of ${FRAGMENTS_TO_WIN} — the pulse grows clearer.`);
     discoveryChime();
+    const pips = '●'.repeat(state.ship.fragments) + '○'.repeat(FRAGMENTS_TO_WIN - state.ship.fragments);
+    card = {
+      kind: 'fragment',
+      motif: 'fragment',
+      title: 'Amber Fragment',
+      text: 'A shard of amber light, warm from the ground. The pulse grows clearer.',
+      effectText: `Fragment ${state.ship.fragments} of ${FRAGMENTS_TO_WIN} ${pips} — the Signal bearing sharpens.`,
+      day: state.day,
+    };
   }
   if (planet.discovery && !planet.discoverySeen && progress.taken >= 1) {
     planet.discoverySeen = true;
     state.stats.discoveries++;
     recordDiscovery(state.log, state.day, planet.discovery);
-    showBanner(planet.discovery.title.toUpperCase(), planet.discovery.text);
     discoveryChime();
+    const chartedBefore = state.stats.charted;
+    const effectSummary = applyDiscoveryEffect(state, planet.discovery);
+    if (state.stats.charted > chartedBefore) noteSystemCharted(state, contractRng);
+    card = {
+      kind: 'discovery',
+      motif: planet.discovery.id,
+      title: planet.discovery.title,
+      text: planet.discovery.text,
+      effectText: card ? `${card.effectText} ${effectSummary}` : effectSummary,
+      day: state.day,
+    };
+  }
+  if (card) {
+    card.footer = `Discoveries ${state.stats.discoveries} / 8 · Fragments ${state.ship.fragments} / ${FRAGMENTS_TO_WIN} · ENTER or click — return to the chart`;
+    state.discoveryCard = card;
   }
   state.surface = null;
   state.mode = 'chart';
@@ -274,6 +365,12 @@ function showBanner(text, subtext) {
 }
 
 function checkEnd() {
+  // Feats land the moment their numbers do: each new milestone is
+  // written into the log before the score is totalled, so the
+  // record and the score never disagree.
+  for (const feat of checkFeats(state)) {
+    logEntry(state.log, state.day, `Feat earned — ${feat.name}`, `${feat.note}. The guild records it against Kestrel-9.`, 'feat');
+  }
   state.stats.score = computeScore();
   if (state.ship.fragments >= FRAGMENTS_TO_WIN && state.stats.reachedSignal) {
     endExpedition(true);
@@ -291,23 +388,27 @@ function checkEnd() {
 
 function computeScore() {
   return state.stats.charted * 40 + state.stats.surveyed * 60 + state.stats.samples * 15
-    + state.stats.discoveries * 120 + state.ship.fragments * 250 + state.ship.credits;
+    + state.stats.discoveries * 120 + state.ship.fragments * 250 + state.ship.credits
+    + (state.contracts ? state.contracts.completed * 50 : 0) + state.stats.rescues * 75
+    + (state.feats ? state.feats.earned.length * FEAT_SCORE : 0);
 }
 
 function endExpedition(won) {
   state.mode = 'end';
   state.won = won;
-  state.stats.score = computeScore() + (won ? 1000 : 0);
+  const outSurveyed = state.stats.samples > state.rival.sites ? 150 : 0;
+  state.stats.score = computeScore() + (won ? 1000 : 0) + outSurveyed;
   status.textContent = won ? 'Expedition complete: the Signal answers.' : 'Expedition lost.';
 }
 
 function draw() {
   if (state.mode === 'title') {
-    drawTitle(ctx, stars, state.time, state.sector);
+    drawTitle(ctx, stars, state.time, state.sector, state.expedition, state.daily);
     return;
   }
   if (state.mode === 'surface' && state.surface) {
     drawSurface(ctx, state.surface, state.time);
+    drawSectorOverview(ctx, state, state.time);
     drawHud(ctx, state);
     const progress = surfaceProgress(state.surface);
     drawControlsHint(ctx, `SURVEY ${state.surface.planet.name} · sites ${progress.taken}/${progress.total} · WASD/arrows drive · E collect · ENTER lift off${state.surface.message ? ' · ' + state.surface.message : ''}`);
@@ -321,5 +422,6 @@ function draw() {
       : 'Click a system to plot a route · ENTER engage drive · click a planet, E scan, ENTER land · F refuel · R repair');
   }
   if (state.banner && state.time < state.bannerUntil) drawBanner(ctx, state.banner.text, state.banner.subtext);
+  if (state.discoveryCard) drawDiscoveryCard(ctx, state.discoveryCard, state.time);
   if (state.mode === 'end') drawEnd(ctx, state, state.won);
 }

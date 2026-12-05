@@ -42,14 +42,14 @@ export const SITE_KINDS = [
 ];
 
 export const DISCOVERIES = [
-  { id: 'signal', title: 'The Amber Signal', text: 'A repeating pulse in amber light, older than any chart.' },
-  { id: 'choir', title: 'Choir of Static', text: 'Radio noise that resolves, briefly, into harmony.' },
-  { id: 'garden', title: 'The Glass Garden', text: 'A valley of crystal trees humming at one shared note.' },
-  { id: 'ark', title: 'The Sunken Ark', text: 'A colony ship under an alien sea, lights still on.' },
-  { id: 'door', title: 'The Ninth Door', text: 'A freestanding door in vacuum. It is warm to the touch.' },
-  { id: 'reef', title: 'Comet Reef', text: 'A shoal of comets grazing the same slow orbit.' },
-  { id: 'widow', title: 'Widow Star', text: 'A star with no planets and one perfect ring.' },
-  { id: 'library', title: 'The Salt Library', text: 'Books of pressed salt, legible, in no known language.' },
+  { id: 'signal', title: 'The Amber Signal', text: 'A repeating pulse in amber light, older than any chart.', effect: 'reveal', effectText: 'The pulse resolves into a bearing' },
+  { id: 'choir', title: 'Choir of Static', text: 'Radio noise that resolves, briefly, into harmony.', effect: 'credits', amount: 80, effectText: "The harmony is sold to the cartographers' guild" },
+  { id: 'garden', title: 'The Glass Garden', text: 'A valley of crystal trees humming at one shared note.', effect: 'credits', amount: 55, effectText: 'Crystal cuttings crated for the guild' },
+  { id: 'ark', title: 'The Sunken Ark', text: 'A colony ship under an alien sea, lights still on.', effect: 'fuel', amount: 20, effectText: "The Ark's reserve tanks are drained" },
+  { id: 'door', title: 'The Ninth Door', text: 'A freestanding door in vacuum. It is warm to the touch.', effect: 'hull', amount: 15, effectText: "Its warmth seals the hull's micro-fractures" },
+  { id: 'reef', title: 'Comet Reef', text: 'A shoal of comets grazing the same slow orbit.', effect: 'fuel', amount: 15, effectText: 'Comet ice refined underway' },
+  { id: 'widow', title: 'Widow Star', text: 'A star with no planets and one perfect ring.', effect: 'reveal', effectText: 'The perfect ring acts as a lens' },
+  { id: 'library', title: 'The Salt Library', text: 'Books of pressed salt, legible, in no known language.', effect: 'credits', amount: 120, effectText: 'Salt pages transcribed and sold' },
 ];
 
 export const UPGRADES = [
@@ -69,8 +69,52 @@ export const EVENT_KINDS = [
   { id: 'drift', title: 'Debris drift', text: 'A slow river of wreckage. Thread it carefully.' },
 ];
 
+// The rival survey ship: a second captain working the same sector.
+// She pauses to survey at each stop, then cruises a touch slower
+// than the player's own drive — close enough to race, slow enough
+// that a captain who keeps moving stays ahead.
+export const RIVAL = {
+  ship: 'RV DUSKWING',
+  captain: 'Capt. I. Marsh',
+  surveySeconds: 12,
+  speedFactor: 0.75,
+};
+
+// Guild contracts: the cartographers' guild pays credits for named
+// survey work. Two contracts stand open at a time; each names its
+// work, its count and its reward, and a finished contract is
+// replaced at once — so the next route always has a price on it.
+// Kinds: 'planetKind' counts sites collected on worlds of a kind,
+// 'siteKind' counts sites of a kind, 'chart' counts newly charted
+// systems, 'samples' counts any sample brought aboard.
+export const CONTRACT_TEMPLATES = [
+  { id: 'ice-cores', title: 'Ice cores for the guild', kind: 'planetKind', target: 'ice', count: 2, reward: 70 },
+  { id: 'ocean-survey', title: 'Ocean survey', kind: 'planetKind', target: 'ocean', count: 2, reward: 65 },
+  { id: 'ruin-tablets', title: 'Tablets of the Amber ruins', kind: 'siteKind', target: 'ruins', count: 2, reward: 90 },
+  { id: 'wreck-salvage', title: 'Wreck salvage run', kind: 'siteKind', target: 'wreck', count: 2, reward: 80 },
+  { id: 'crystal-cuttings', title: 'Crystal cuttings', kind: 'siteKind', target: 'crystals', count: 2, reward: 85 },
+  { id: 'vent-isotopes', title: 'Vent isotopes', kind: 'siteKind', target: 'vent', count: 2, reward: 75 },
+  { id: 'grove-cuttings', title: 'Xenobotany cuttings', kind: 'siteKind', target: 'flora', count: 2, reward: 60 },
+  { id: 'beacon-logs', title: 'Beacon logs recovered', kind: 'siteKind', target: 'beacon', count: 2, reward: 65 },
+  { id: 'chart-deep', title: 'Chart the deep Reach', kind: 'chart', count: 3, reward: 75 },
+  { id: 'sample-haul', title: 'Sample haul', kind: 'samples', count: 4, reward: 55 },
+];
+
+// Distress beacons: a freighter in trouble lights a beacon at a
+// charted system on some departures. Answering costs the detour's
+// fuel and days and pays guild credits on arrival; an unanswered
+// beacon fades after its lifetime. One at a time, so the call is
+// always a decision against the route already plotted.
+export const DISTRESS = {
+  spawnChance: 0.35,
+  rewardMin: 90,
+  rewardMax: 160,
+  lifetimeDays: 18,
+  score: 75,
+};
+
 export const FEATURES = [
-  '26 star systems', '60+ worlds to chart', '8 survey site kinds',
-  '8 named discoveries', '6 ship upgrades', 'fuel, hull and time pressure',
-  'a log that rewrites your route', 'one signal to find',
+  '26 systems · 4 named regions', '60+ worlds, 8 living surfaces', 'rival captain · live standings',
+  '8 named discoveries', '6 ship upgrades · station markets', 'fuel/day routes + 2-hop refuel plans',
+  'guild contracts · distress beacons', '12 feats · one signal to find',
 ];

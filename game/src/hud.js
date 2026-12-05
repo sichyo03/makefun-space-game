@@ -5,6 +5,10 @@
 import { VIEW, MISSION_DAYS, FRAGMENTS_TO_WIN, UPGRADES } from './config.js';
 import { panel, INK, DIM, AMBER } from './render.js';
 import { chartedCount, worldCount } from './sector.js';
+import { contractLine } from './contracts.js';
+import { distressLine } from './distress.js';
+import { cargoValue } from './ship.js';
+import { featsSummary } from './feats.js';
 
 export function drawHud(ctx, state) {
   drawTopBar(ctx, state);
@@ -19,7 +23,8 @@ function drawTopBar(ctx, state) {
   ctx.fillText('AMBER REACH', 28, 34);
   ctx.fillStyle = DIM;
   ctx.font = '11px system-ui, sans-serif';
-  ctx.fillText('SSV KESTREL-9 · SURVEY EXPEDITION', 28, 52);
+  const feats = featsSummary(state);
+  ctx.fillText(`SSV KESTREL-9 · EXPEDITION ${state.expedition}${state.daily ? ' · DAILY' : ''} · FEATS ${feats.earned}/${feats.total}`, 28, 52);
   gauge(ctx, 290, 22, 104, 'FUEL', ship.fuel, ship.maxFuel, '#ffb347');
   gauge(ctx, 452, 22, 104, 'HULL', ship.hull, ship.maxHull, '#7fe0a8');
   stat(ctx, 628, 34, 'CREDITS', `${ship.credits} cr`);
@@ -56,32 +61,69 @@ function drawSidePanel(ctx, state) {
   const x = 872;
   const y = 80;
   const w = 394;
-  panel(ctx, x, y, w, 560);
+  panel(ctx, x, y, w, 585);
   let cy = y + 26;
   cy = drawObjectives(ctx, state, x, cy, w);
+  cy = drawContracts(ctx, state, x, cy, w);
   cy = drawSelection(ctx, state, x, cy, w);
-  drawLog(ctx, state, x, cy, w, y + 560);
+  drawLog(ctx, state, x, cy, w, y + 585);
 }
 
 function drawObjectives(ctx, state, x, cy, w) {
   ctx.fillStyle = AMBER;
   ctx.font = 'bold 13px system-ui, sans-serif';
   ctx.fillText('MISSION OBJECTIVES', x + 16, cy);
-  cy += 20;
+  // The expedition code rides the same baseline, right-aligned, so the
+  // daily sector is named in every frame without costing the log a line.
+  ctx.textAlign = 'right';
+  ctx.fillText(`${state.expedition}${state.daily ? ' · DAILY' : ''}`, x + w - 16, cy);
+  ctx.textAlign = 'left';
+  cy += 18;
+  const rival = state.rival;
+  const heading = rival && rival.mode === 'flight' && rival.to ? ` → ${rival.to.name}` : '';
   const objectives = [
     { text: `Recover Amber Fragments (${state.ship.fragments}/${FRAGMENTS_TO_WIN})`, done: state.ship.fragments >= FRAGMENTS_TO_WIN },
     { text: `Chart the sector (${chartedCount(state.sector)}/26 systems)`, done: chartedCount(state.sector) >= 26 },
     { text: `Log discoveries (${state.stats.discoveries}/8)`, done: state.stats.discoveries >= 8 },
     { text: `Reach the Signal Source`, done: state.stats.reachedSignal },
     { text: `Return before day ${MISSION_DAYS}`, done: false },
+    { text: `Race: you ${state.stats.samples} · DUSKWING ${rival ? rival.sites : 0}${heading}`, race: true, ahead: rival ? state.stats.samples > rival.sites : false },
   ];
   ctx.font = '12.5px system-ui, sans-serif';
   for (const objective of objectives) {
-    ctx.fillStyle = objective.done ? '#7fe0a8' : INK;
-    ctx.fillText(`${objective.done ? '☑' : '☐'} ${objective.text}`, x + 16, cy);
-    cy += 18;
+    if (objective.race) {
+      ctx.fillStyle = objective.ahead ? '#7fe0a8' : '#f0a8ec';
+      ctx.fillText(`⚑ ${objective.text}`, x + 16, cy);
+    } else {
+      ctx.fillStyle = objective.done ? '#7fe0a8' : INK;
+      ctx.fillText(`${objective.done ? '☑' : '☐'} ${objective.text}`, x + 16, cy);
+    }
+    cy += 15;
   }
-  return cy + 8;
+  return cy + 6;
+}
+
+// The guild's open contracts, between the objectives and the route
+// readout: each line names the work, the progress and the reward,
+// so the next route is plotted against a price, not a hunch.
+function drawContracts(ctx, state, x, cy, w) {
+  ctx.fillStyle = AMBER;
+  ctx.font = 'bold 13px system-ui, sans-serif';
+  ctx.fillText('GUILD CONTRACTS', x + 16, cy);
+  cy += 16;
+  ctx.font = '12.5px system-ui, sans-serif';
+  const active = state.contracts ? state.contracts.active : [];
+  if (!active.length) {
+    ctx.fillStyle = DIM;
+    ctx.fillText('No contracts open — the guild rests.', x + 16, cy);
+    cy += 14;
+  }
+  for (const contract of active) {
+    ctx.fillStyle = '#9fd0ff';
+    ctx.fillText(`▸ ${contractLine(contract)}`, x + 16, cy);
+    cy += 14;
+  }
+  return cy + 6;
 }
 
 function drawSelection(ctx, state, x, cy, w) {
@@ -90,26 +132,58 @@ function drawSelection(ctx, state, x, cy, w) {
   ctx.fillText('NAVIGATION', x + 16, cy);
   cy += 20;
   ctx.font = '12.5px system-ui, sans-serif';
+  // An open distress call leads the readout: the detour's price
+  // (reward and fade day) sits above the plotted route it competes
+  // with, so the captain weighs both before engaging the drive.
+  const distress = distressLine(state);
+  if (distress) {
+    ctx.fillStyle = '#ff9d5c';
+    ctx.font = 'bold 12.5px system-ui, sans-serif';
+    ctx.fillText(distress, x + 16, cy);
+    ctx.font = '12.5px system-ui, sans-serif';
+    cy += 17;
+  }
   const here = state.currentSystem;
   if (here) {
     ctx.fillStyle = INK;
-    ctx.fillText(`At: ${here.name}${here.station ? ' · station' : ''}`, x + 16, cy);
+    ctx.fillText(`At: ${here.name}${here.station ? ' · station' : ''}${here.region ? ` · ${here.region}` : ''}`, x + 16, cy);
     cy += 17;
     ctx.fillStyle = DIM;
     ctx.fillText(`${here.planets.length} world(s) · ${worldCount(state.sector)} in the Reach`, x + 16, cy);
     cy += 17;
   }
   if (state.routeTarget && state.route) {
-    const { cost, affordable } = state.route;
-    ctx.fillStyle = affordable ? INK : '#ff6b5e';
+    const { cost, affordable, plan } = state.route;
+    ctx.fillStyle = INK;
     ctx.fillText(`Route → ${state.routeTarget.name}`, x + 16, cy);
     cy += 17;
-    ctx.fillStyle = DIM;
-    ctx.fillText(`Distance ${cost.distance.toFixed(1)} · ${cost.fuel.toFixed(1)} fuel · ${cost.days} days`, x + 16, cy);
-    cy += 17;
-    ctx.fillStyle = affordable ? '#7fe0a8' : '#ff6b5e';
-    ctx.fillText(affordable ? 'ENTER — engage drive' : '⚠ NOT ENOUGH FUEL — refuel at a station', x + 16, cy);
-    cy += 17;
+    if (plan) {
+      ctx.fillStyle = affordable ? '#7fe0a8' : '#ff6b5e';
+      ctx.fillText(`Direct ${cost.fuel.toFixed(1)} fuel · ${cost.days} days ${affordable ? '✓ in range' : '✗ out of range'}`, x + 16, cy);
+      cy += 17;
+      if (plan.via) {
+        ctx.fillStyle = '#9fd0ff';
+        ctx.fillText(`Via ${plan.via.stop.name}: ${plan.via.leg1.fuel.toFixed(1)} + ${plan.via.leg2.fuel.toFixed(1)} fuel · ${plan.via.totalDays} days`, x + 16, cy);
+        cy += 17;
+        ctx.fillStyle = DIM;
+        ctx.fillText(`Refuel ~${plan.via.refuelCost} cr · total ${plan.via.totalFuel.toFixed(1)} fuel`, x + 16, cy);
+        cy += 17;
+      }
+      ctx.fillStyle = affordable || plan.via ? '#7fe0a8' : '#ff6b5e';
+      ctx.fillText(affordable
+        ? 'ENTER — engage drive'
+        : plan.via
+          ? `ENTER — leg 1 to ${plan.via.stop.name}`
+          : '⚠ No route in range — refuel first', x + 16, cy);
+      cy += 17;
+    } else {
+      ctx.fillStyle = DIM;
+      ctx.fillText(`Distance ${cost.distance.toFixed(1)} · ${cost.fuel.toFixed(1)} fuel · ${cost.days} days`, x + 16, cy);
+      cy += 17;
+      ctx.fillStyle = affordable ? '#7fe0a8' : '#ff6b5e';
+      ctx.fillText(affordable ? 'ENTER — engage drive' : '⚠ NOT ENOUGH FUEL — refuel at a station', x + 16, cy);
+      cy += 17;
+    }
   } else if (state.mode === 'chart') {
     ctx.fillStyle = DIM;
     ctx.fillText('Click a system to plot a route.', x + 16, cy);
@@ -143,12 +217,32 @@ function drawSelection(ctx, state, x, cy, w) {
     ctx.font = 'bold 12px system-ui, sans-serif';
     ctx.fillText('STATION SERVICES — [F] refuel · [R] repair · [1-6] upgrades', x + 16, cy);
     cy += 17;
+    // The market board: what the hold will fetch here, priced item
+    // by item in two lines, so a docked captain reads the value of
+    // the cargo before choosing between refuel, repair and the
+    // next upgrade — without pushing the discovery log off-panel.
     ctx.font = '11.5px system-ui, sans-serif';
+    const cargo = state.ship.cargo;
+    if (cargo.length) {
+      const labFactor = state.ship.upgrades.has('lab') ? 1.5 : 1;
+      const priced = cargo.slice(0, 3).map((item) => `${item.name} ${Math.round(item.value * labFactor)} cr`);
+      const rest = cargo.length > 3 ? `+${cargo.length - 3} more · ` : '';
+      ctx.fillStyle = DIM;
+      ctx.fillText(`MANIFEST — ${priced.slice(0, 2).join(' · ')}`, x + 16, cy);
+      cy += 14;
+      ctx.fillStyle = '#7fe0a8';
+      ctx.fillText(`${priced.slice(2).join(' · ')}${priced.length > 2 ? ' · ' : ''}${rest}sell all ${cargoValue(state.ship)} cr${labFactor > 1 ? ' (lab ×1.5)' : ''}`, x + 16, cy);
+      cy += 14;
+    } else {
+      ctx.fillStyle = DIM;
+      ctx.fillText('MANIFEST — hold empty; samples sell here.', x + 16, cy);
+      cy += 14;
+    }
     UPGRADES.forEach((upgrade, i) => {
       const owned = state.ship.upgrades.has(upgrade.id);
       ctx.fillStyle = owned ? '#7fe0a8' : DIM;
       ctx.fillText(`${i + 1}. ${upgrade.label} — ${owned ? 'installed ✓' : `${upgrade.cost} cr`} (${upgrade.note})`, x + 16, cy);
-      cy += 15;
+      cy += 14;
     });
   }
   return cy + 10;
@@ -159,7 +253,7 @@ function drawLog(ctx, state, x, cy, w, bottom) {
   ctx.font = 'bold 13px system-ui, sans-serif';
   ctx.fillText('DISCOVERY LOG', x + 16, cy);
   cy += 19;
-  const colors = { info: DIM, find: '#7fe0a8', hazard: '#ff9d5c', discovery: AMBER, fragment: '#ffd9a0', signal: '#ff9d5c' };
+  const colors = { info: DIM, find: '#7fe0a8', hazard: '#ff9d5c', discovery: AMBER, fragment: '#ffd9a0', signal: '#ff9d5c', rival: '#f0a8ec', contract: '#9fd0ff', distress: '#ff9d5c', feat: '#ffcf7a' };
   for (const entry of state.log) {
     if (cy > bottom - 26) break;
     ctx.fillStyle = colors[entry.kind] || INK;
