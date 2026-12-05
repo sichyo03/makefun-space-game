@@ -67,9 +67,15 @@ function advanceContracts(state, rng, countsToward) {
     contract.progress++;
     if (contract.progress < contract.count) continue;
     state.ship.credits += contract.reward;
+    const standingBefore = guildStanding(contracts.completed);
     contracts.completed++;
     logEntry(state.log, state.day, `Contract complete — ${contract.title}`,
       `The guild pays ${contract.reward} cr. A new contract is posted.`, 'contract');
+    const standingAfter = guildStanding(contracts.completed);
+    if (standingAfter !== standingBefore) {
+      logEntry(state.log, state.day, `Guild standing — ${standingAfter}`,
+        `The cartographers' guild now counts the Kestrel-9 ${standingAfter}.`, 'contract');
+    }
     completed = contract;
     const replacement = nextContract(rng, state.sector, contracts.active);
     contracts.active = contracts.active.filter((open) => open !== contract);
@@ -93,4 +99,31 @@ export function noteSystemCharted(state, rng) {
 // the work has come, and what finishing it pays.
 export function contractLine(contract) {
   return `${contract.title} ${contract.progress}/${contract.count} · ${contract.reward} cr`;
+}
+
+// The guild keeps a standing for every captain who flies its work:
+// paid contracts move the Kestrel-9 up a short ladder of trust, and
+// the ladder is printed on the board itself, so the captain always
+// knows how the guild counts her before choosing the next route.
+const STANDING_TIERS = [
+  [8, 'Master'],
+  [5, 'Chartered'],
+  [3, 'Trusted'],
+  [1, 'Known'],
+  [0, 'Unproven'],
+];
+
+export function guildStanding(completed) {
+  for (const [floor, name] of STANDING_TIERS) {
+    if (completed >= floor) return name;
+  }
+  return 'Unproven';
+}
+
+// The standing as the board prints it, on the GUILD CONTRACTS
+// header line: the tier the paid work has earned, and the count
+// that earned it.
+export function standingLine(contracts) {
+  if (!contracts) return '';
+  return `standing: ${guildStanding(contracts.completed)} · ${contracts.completed} paid`;
 }

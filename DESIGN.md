@@ -579,7 +579,15 @@ contract at once. A contract whose work has run out in the
 sector is never posted, so an open contract can always be
 finished. The board deals from its own seeded stream, so the
 contracts a seed offers are part of that seed's sector — and
-every route is plotted against a price, not a hunch.
+every route is plotted against a price, not a hunch. The guild
+also keeps a standing for the captain: paid contracts climb a
+five-rung ladder of trust — Unproven, Known (1 paid), Trusted
+(3), Chartered (5), Master (8) — printed right-aligned on the
+board's own header line with the paid count that earned it, so
+the tier is visible in every frame at no extra panel line. A
+completion that crosses a rung writes a "Guild standing" entry
+into the discovery log, and the end screen reports the final
+standing beside the completed count.
 
 The chart itself carries the survey standings in its lower-left
 corner: both captains ranked by sites claimed (the leader first,
@@ -709,8 +717,9 @@ The seventeen modules under `game/src/` each own one concern:
 - `contracts.js` — the cartographers' guild contracts: dealing
   two open contracts from their own seeded stream, refusing
   work the sector can no longer supply, advancing them on site
-  collections and new charting, and paying rewards into the
-  ship's credits with a log entry.
+  collections and new charting, paying rewards into the ship's
+  credits with a log entry, and keeping the captain's guild
+  standing ladder (Unproven → Master) the paid work climbs.
 - `distress.js` — distress beacons: rolling a call on departure
   from its own seeded stream (charted systems only, one at a
   time), paying the posted reward on arrival, fading an
@@ -890,6 +899,11 @@ them:
   readout; finishing one pays at once, logs the payment, and
   posts a replacement, and work the sector can no longer supply
   is never offered.
+- **Guild standing.** Shipped 2026-12-05: paid contracts climb a
+  five-rung standing ladder (Unproven, Known, Trusted,
+  Chartered, Master at 1/3/5/8 paid), printed on the contracts
+  board header in every frame; crossing a rung logs a "Guild
+  standing" entry, and the end screen reports the final tier.
 - **Station market board.** Shipped 2026-12-05: docking prints a
   cargo manifest above the upgrade list — each sample priced,
   the sell-all total with the survey-lab factor applied — and the

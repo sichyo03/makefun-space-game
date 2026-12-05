@@ -5,7 +5,7 @@
 import { VIEW, MISSION_DAYS, FRAGMENTS_TO_WIN, UPGRADES } from './config.js';
 import { panel, INK, DIM, AMBER } from './render.js';
 import { chartedCount, worldCount } from './sector.js';
-import { contractLine } from './contracts.js';
+import { contractLine, standingLine } from './contracts.js';
 import { distressLine } from './distress.js';
 import { stormLine } from './storms.js';
 import { cargoValue } from './ship.js';
@@ -111,6 +111,17 @@ function drawContracts(ctx, state, x, cy, w) {
   ctx.fillStyle = AMBER;
   ctx.font = 'bold 13px system-ui, sans-serif';
   ctx.fillText('GUILD CONTRACTS', x + 16, cy);
+  // The captain's guild standing rides the same baseline,
+  // right-aligned, so the tier the paid work has earned costs the
+  // panel no extra line.
+  const standing = standingLine(state.contracts);
+  if (standing) {
+    ctx.fillStyle = '#9fd0ff';
+    ctx.font = '12.5px system-ui, sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillText(standing, x + w - 16, cy);
+    ctx.textAlign = 'left';
+  }
   cy += 16;
   ctx.font = '12.5px system-ui, sans-serif';
   const active = state.contracts ? state.contracts.active : [];

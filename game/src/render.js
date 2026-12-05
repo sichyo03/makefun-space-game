@@ -5,6 +5,7 @@
 import { VIEW, FEATURES } from './config.js';
 import { surfacePalette } from './survey.js';
 import { regionAnchors } from './sector.js';
+import { guildStanding } from './contracts.js';
 
 const INK = '#e8eef7';
 const DIM = '#8fa3bf';
@@ -1402,7 +1403,7 @@ export function drawEnd(ctx, state, won) {
     ['Samples collected', `${state.stats.samples}`],
     ['Discoveries logged', `${state.stats.discoveries} / 8`],
     ['Amber Fragments', `${state.ship.fragments} / 5`],
-    ['Guild contracts', `${state.contracts ? state.contracts.completed : 0} completed`],
+    ['Guild contracts', `${state.contracts ? state.contracts.completed : 0} completed · ${guildStanding(state.contracts ? state.contracts.completed : 0)} standing`],
     ['Rescues answered', `${state.stats.rescues}`],
     ['Expedition feats', `${state.feats ? state.feats.earned.length : 0} / 12`],
     ['Credits earned', `${state.ship.credits}`],
