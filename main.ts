@@ -12,7 +12,7 @@
 // MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
-import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier, DossierError, type DossierCaps } from './vendor/makefun-game.ts';
@@ -23,7 +23,31 @@ const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 mkdirSync(out, { recursive: true });
 cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
 mkdirSync(join(out, 'screenshots'), { recursive: true });
-if (existsSync(join(here, 'screenshots'))) {
+// Copy exactly the screenshots shots.json declares (the set the ?shot=
+// scenes render), not whatever the folder happens to hold: a repository
+// can accumulate stale renders from earlier sets, and buildDossier
+// refuses more than 4 screenshots outright — the hand-in must not depend
+// on the folder holding nothing else. With no usable declaration, copy
+// the folder whole, as the kit template does.
+const declaredShots = (): string[] | null => {
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(join(here, 'shots.json'), 'utf8'));
+    if (!Array.isArray(parsed)) return null;
+    const names = parsed
+      .map((shot) => (shot as { name?: unknown } | null)?.name)
+      .filter((name): name is string => typeof name === 'string' && name.length > 0);
+    return names.length > 0 ? names : null;
+  } catch {
+    return null;
+  }
+};
+const shotsToCopy = declaredShots();
+if (shotsToCopy !== null && existsSync(join(here, 'screenshots'))) {
+  for (const name of shotsToCopy) {
+    const from = join(here, 'screenshots', name);
+    if (existsSync(from)) cpSync(from, join(out, 'screenshots', name));
+  }
+} else if (existsSync(join(here, 'screenshots'))) {
   cpSync(join(here, 'screenshots'), join(out, 'screenshots'), { recursive: true });
 }
 

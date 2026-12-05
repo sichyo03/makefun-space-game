@@ -754,7 +754,8 @@ kit's dossier library, vendored unchanged.
 
 The grader does not run the game; it runs `main.ts` under Node
 with the standard library only. The program copies `game/` and
-`screenshots/` into the output directory (`/output` in the
+the screenshots `shots.json` declares into the output directory
+(`/output` in the
 grader's container, or `MAKEFUN_OUTPUT_DIR` elsewhere) and writes
 `dossier.json` using the vendored library, under caps of 160 KiB
 of dossier text, at most 4 screenshots of at most 256 KiB each,
