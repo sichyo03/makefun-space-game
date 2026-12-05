@@ -88,6 +88,58 @@ export function planReachable(plan) {
   return plan.direct.affordable || plan.via !== null;
 }
 
+// The fuel reserve: the cheapest direct leg from here to a station —
+// the fuel that must stay in the tanks if the captain is ever to
+// refuel again — priced exactly as the planner prices it, lane,
+// engine and storm included, so the reserve and the plotted legs
+// can never disagree. Spare is what sits above the reserve: the
+// fuel the next decision may actually spend. A negative spare is
+// the stranding warning read before the burn, not after it: tanks
+// dry away from a station ends the expedition. Docked at a station
+// the reserve is zero and the whole tank is spare.
+export function fuelReserve(ship, sector, from, stormId = null) {
+  if (!from) return null;
+  if (from.station) {
+    return { reserve: 0, spare: Math.round(ship.fuel * 10) / 10, station: from };
+  }
+  let best = null;
+  for (const stop of sector.systems) {
+    if (!stop.station || stop.id === from.id) continue;
+    const cost = routeCost(ship, from, stop, stormId);
+    if (!best || cost.fuel < best.reserve) best = { reserve: cost.fuel, station: stop };
+  }
+  if (!best) return null;
+  return {
+    reserve: best.reserve,
+    spare: Math.round((ship.fuel - best.reserve) * 10) / 10,
+    station: best.station,
+  };
+}
+
+// The direct reach: how many other systems the fuel aboard can
+// reach in one leg from here — the choice set the next burn is
+// picked from — priced by routeCost exactly as plotted legs are,
+// lane, engine and storm included, so the count and the planner
+// can never disagree. Refuel hops reach further and the planner
+// prices those per target; this counts only what the tanks
+// already hold. Beside the fuel reserve it brackets the burn:
+// the reserve is what must stay, the reach is what may go.
+export function systemsInReach(ship, sector, from, stormId = null) {
+  if (!from) return null;
+  let count = 0;
+  for (const system of sector.systems) {
+    if (system.id === from.id) continue;
+    if (canAffordRoute(ship, routeCost(ship, from, system, stormId))) count++;
+  }
+  return { count, total: sector.systems.length - 1 };
+}
+
+// Reach ring radius in chart px: one leg on the fuel aboard, blind rate.
+export function reachRadiusPx(ship) {
+  const engineFactor = ship.upgrades.has('engine') ? 0.75 : 1;
+  return (ship.fuel / (FUEL_PER_UNIT * engineFactor)) * 10;
+}
+
 export function beginFlight(ship, from, to, cost) {
   ship.fuel = Math.max(0, ship.fuel - cost.fuel);
   ship.atSystem = null;

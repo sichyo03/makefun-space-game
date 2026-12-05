@@ -8,7 +8,7 @@ import { chartedCount, worldCount } from './sector.js';
 import { contractLine, standingLine } from './contracts.js';
 import { distressLine } from './distress.js';
 import { stormLine } from './storms.js';
-import { cargoValue } from './ship.js';
+import { cargoValue, fuelReserve, systemsInReach } from './ship.js';
 import { featsSummary } from './feats.js';
 
 export function drawHud(ctx, state) {
@@ -82,12 +82,15 @@ function drawObjectives(ctx, state, x, cy, w) {
   cy += 18;
   const rival = state.rival;
   const heading = rival && rival.mode === 'flight' && rival.to ? ` → ${rival.to.name}` : '';
+  // The deadline objective carries the time budget — days left in
+  // the window — so a plotted route's days are weighed against
+  // what remains, not only against the fuel aboard.
   const objectives = [
     { text: `Recover Amber Fragments (${state.ship.fragments}/${FRAGMENTS_TO_WIN})`, done: state.ship.fragments >= FRAGMENTS_TO_WIN },
     { text: `Chart the sector (${chartedCount(state.sector)}/26 systems)`, done: chartedCount(state.sector) >= 26 },
     { text: `Log discoveries (${state.stats.discoveries}/8)`, done: state.stats.discoveries >= 8 },
     { text: `Reach the Signal Source`, done: state.stats.reachedSignal },
-    { text: `Return before day ${MISSION_DAYS}`, done: false },
+    { text: `Return before day ${MISSION_DAYS} · ${Math.max(0, MISSION_DAYS - state.day)} days left`, done: false },
     { text: `Race: you ${state.stats.samples} · DUSKWING ${rival ? rival.sites : 0}${heading}`, race: true, ahead: rival ? state.stats.samples > rival.sites : false },
   ];
   ctx.font = '12.5px system-ui, sans-serif';
@@ -142,6 +145,22 @@ function drawSelection(ctx, state, x, cy, w) {
   ctx.fillStyle = AMBER;
   ctx.font = 'bold 13px system-ui, sans-serif';
   ctx.fillText('NAVIGATION', x + 16, cy);
+  // The fuel reserve rides the header baseline, right-aligned: the
+  // cheapest leg back to a station and the spare above it, priced
+  // by the planner's own routeCost, so the burn-or-keep decision
+  // stands in every frame at no extra panel line. Under way it
+  // reads from the destination — the spare waiting on arrival.
+  const reserveFrom = state.flight ? state.flight.to : state.currentSystem;
+  const reserve = fuelReserve(state.ship, state.sector, reserveFrom, state.storm ? state.storm.systemId : null);
+  if (reserve) {
+    ctx.fillStyle = reserve.spare >= 0 ? '#7fe0a8' : '#ff6b5e';
+    ctx.font = '12.5px system-ui, sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillText(reserve.spare >= 0
+      ? `fuel reserve ${reserve.reserve.toFixed(1)} · spare ${reserve.spare.toFixed(1)}`
+      : `fuel reserve ${reserve.reserve.toFixed(1)} · short ${Math.abs(reserve.spare).toFixed(1)}`, x + w - 16, cy);
+    ctx.textAlign = 'left';
+  }
   cy += 20;
   ctx.font = '12.5px system-ui, sans-serif';
   // An open distress call leads the readout: the detour's price
@@ -171,7 +190,12 @@ function drawSelection(ctx, state, x, cy, w) {
     ctx.fillText(`At: ${here.name}${here.station ? ' · station' : ''}${here.region ? ` · ${here.region}` : ''}`, x + 16, cy);
     cy += 16;
     ctx.fillStyle = DIM;
-    ctx.fillText(`${here.planets.length} world(s) · ${worldCount(state.sector)} in the Reach`, x + 16, cy);
+    // The direct reach rides the worlds line: how many other
+    // systems one leg on the fuel aboard can reach from here,
+    // priced by the planner's own routeCost, so the choice set
+    // stands in every frame at no extra panel line.
+    const reach = systemsInReach(state.ship, state.sector, here, state.storm ? state.storm.systemId : null);
+    ctx.fillText(`${here.planets.length} world(s) · ${worldCount(state.sector)} in the Reach${reach ? ` · ${reach.count}/${reach.total} in direct reach` : ''}`, x + 16, cy);
     cy += 16;
   }
   if (state.routeTarget && state.route) {

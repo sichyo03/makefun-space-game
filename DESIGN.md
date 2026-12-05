@@ -237,6 +237,30 @@ draws the chain instead (the impossible direct line stays faint
 underneath), the panel lists both prices side by side, and Enter
 flies leg one to the stop. A system the tanks cannot reach in one
 jump is no longer a dead end; it is a decision about where to stop.
+The readout's header carries the other half of that decision: the
+fuel reserve (`fuelReserve` in `ship.js`) — the cheapest direct
+leg back to a station, priced by the same `routeCost` as every
+plotted leg, lane, engine and storm included — and the spare
+above it, the fuel the next burn may actually spend. A negative
+spare prints as "short" in red: the stranding warning (tanks dry
+away from a station ends the expedition) read before the drive
+engages, not after it. Docked at a station the reserve is zero
+and the whole tank is spare; under way the read is taken from
+the destination, the spare waiting on arrival. The worlds line
+under the current system carries the reserve's complement: the
+direct reach (`systemsInReach` in `ship.js`) — how many of the
+other 25 systems one leg on the fuel aboard can reach from
+here, counted with the same `routeCost`, so the choice set the
+next burn is picked from stands beside the fuel that must stay.
+Refuel hops reach further and are priced per target; the count
+claims only what the tanks already hold. Time is budgeted the
+same way: the deadline objective in the side panel prints the
+days left in the 120-day window beside the day limit itself, so
+a plotted route's days — and a distress beacon's fade day, a
+storm cell's clear day — are weighed against what remains, not
+only against the fuel aboard. The top bar's day counter carries
+the denominator (day 34 of 120 at the staged moment); the
+objective carries the remainder (86 days left).
 
 Chart labels are kept sparse on purpose. Every label carries a
 dark halo so it stays readable over star glows and route lines,
@@ -550,7 +574,9 @@ Signal, and the day limit, plus a race line — samples collected
 against the rival's claimed sites, with her current heading), the
 guild contracts board (two open contracts, each naming its work,
 its progress and its credit reward), the
-navigation readout (an open distress call with its reward and
+navigation readout (its header line carries the fuel reserve —
+the cheapest leg back to a station and the spare above it — then
+an open distress call with its reward and
 fade day first, then an open storm cell with its surcharge and
 clear day, then the current
 system, plotted route with its price, selected planet with its
@@ -597,6 +623,36 @@ with its day. The objectives' race line stays the at-a-glance
 summary; the standings board is the detail behind it, so the
 next route is plotted against a table, not a hunch about the
 race.
+
+The fuel reserve rides the navigation readout's header line,
+right-aligned like the guild standing above it: "fuel reserve
+4.1 · spare 15.9" at the staged day-34 moment (Kestrel Deep, 20
+fuel, Vesper Gate the cheapest station leg — the same 4.1 the
+plotted two-hop chain flies as leg one, so the header and the
+planner agree in the same frame), "fuel reserve 0.0 · spare
+20.0" docked at Tallow Prime in the signal frame. It costs no
+panel line and no log entry, and it prices with the planner's
+own `routeCost`, so a storm cell over the reserve station or a
+newly charted lane moves the reserve exactly as it moves every
+plotted leg. The direct reach rides the worlds line beneath it
+("22/25 in direct reach" at the staged day-34 moment, "16/25"
+docked at Tallow Prime), counted from the system named above
+it with the same pricing, at the same zero panel cost. The
+deadline objective above them carries the time budget in the
+same spirit: "Return before day 120 · 86 days left" at the
+staged day-34 moment, floored at zero once the window closes,
+so the fuel reads and the time read bracket every burn together
+at no extra panel line. The reach is also drawn: a dashed reach
+ring (`reachRadiusPx` in `ship.js`, `drawReachRing` in
+`render.js`) circles the ship at the distance one leg on the
+fuel aboard covers at the blind rate, under the routes and
+systems, named in the chart key — at the staged day-34 moment
+Vigil sits just beyond the ring, which is why its direct leg
+prices out of range and the refuel hop inside the ring is the
+plotted answer. Lane legs reach a little further and storm
+legs less; the planner prices those exactly per target, and at
+the staged moment the ring and the priced reach agree system
+for system (22 inside and affordable, Vigil outside).
 
 Accessibility touches are modest but present: the canvas carries
 an aria-label describing the game, and a visually hidden status
@@ -691,8 +747,10 @@ The seventeen modules under `game/src/` each own one concern:
   specials, the four named regions) plus lookups: system by id,
   distance between systems, charted and world counts.
 - `ship.js` — the Kestrel-9's state and physics: route pricing,
-  affordability, eased flight with trail, cargo handling and
-  sale, hazard damage, upgrade purchase.
+  affordability, the fuel reserve back to a station, the direct
+  reach count, eased flight
+  with trail, cargo handling and sale, hazard damage, upgrade
+  purchase.
 - `survey.js` — the surface half: surface generation, rover
   driving, nearest-site lookup, site collection, survey
   progress, planet scanning, per-kind palettes.
@@ -924,6 +982,27 @@ them:
   in the planner, so going around is priced against going
   through. Staged over Umbral Post at seed 7, clear of every
   staged route, so no screenshot price moved.
+- **Fuel reserve.** Shipped 2026-12-05: the navigation header
+  prints the cheapest leg back to a station and the spare above
+  it (`fuelReserve` in `ship.js`, priced by `routeCost`), green
+  while the spare holds and red "short" when it does not — the
+  burn-or-keep decision in every frame at no panel line. Staged
+  reads: reserve 4.1 · spare 15.9 at Kestrel Deep (the plotted
+  chain's leg one), reserve 0.0 · spare 20.0 docked at Tallow
+  Prime; no screenshot price moved.
+- **Direct reach.** Shipped 2026-12-05: the worlds line under
+  the current system prints how many of the other 25 systems
+  one leg on the fuel aboard can reach (`systemsInReach` in
+  `ship.js`, counted with `routeCost` so lanes, engine and storm
+  move it exactly as they move plotted legs) — the choice set
+  beside the reserve's must-keep, at no panel line. Staged
+  reads: 22/25 at Kestrel Deep on 20 fuel, 16/25 docked at
+  Tallow Prime; no screenshot price moved.
+- **Days left.** Shipped 2026-12-05: the deadline objective
+  prints the days left in the 120-day window beside the day
+  limit (86 at the staged day-34 moment, floored at zero), so a
+  plotted route's days are weighed against what remains in
+  every frame at no panel line; no screenshot price moved.
 - **Screenshot cover choice.** The chart shot is the cover. If
   judging favours density, the signal shot — banner, route, and
   a fuller log — may be the stronger first frame.
