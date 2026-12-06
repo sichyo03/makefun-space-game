@@ -51,11 +51,11 @@ function seedExpedition(state) {
   state.stats.discoveries = 2;
   // Seeded oldest-first: logEntry prepends, so the panel reads
   // newest-first (day 31 on top) exactly as a live log would.
-  logEntry(state.log, 21, 'Arrived — Ostra', '3 world(s) in reach.', 'info');
+  logEntry(state.log, 21, 'Arrived — Ostra', '3 worlds in reach.', 'info');
   logEntry(state.log, 24, 'Solar storm', 'A flare front crosses the route. Hull −8.', 'hazard');
-  logEntry(state.log, 26, 'Survey complete — Ostra II', '3 sample(s) aboard. Yield: resonant crystal.', 'find');
+  logEntry(state.log, 26, 'Survey complete — Ostra II', '3 samples aboard. Yield: resonant crystal.', 'find');
   logEntry(state.log, 28, 'Amber Fragment recovered', 'Fragment 2 of 5. The pulse grows clearer.', 'fragment');
-  logEntry(state.log, 31, 'Discovery — The Glass Garden', 'A valley of crystal trees humming at one shared note.', 'discovery');
+  logEntry(state.log, 31, 'Discovery — The Salt Library', 'Books of pressed salt, legible, in no known language.', 'discovery');
   stageRival(state);
   stageContracts(state);
   stageStorm(state);
@@ -95,7 +95,7 @@ function stageRival(state) {
   rival.y = from.y + (to.y - from.y) * 0.5;
   rival.angle = Math.atan2(to.y - from.y, to.x - from.x);
   rival.trail = [];
-  for (let i = 1; i <= 14; i++) {
+  for (let i = 14; i >= 1; i--) {
     rival.trail.push({
       x: rival.x - Math.cos(rival.angle) * i * 4.2,
       y: rival.y - Math.sin(rival.angle) * i * 4.2,
@@ -194,7 +194,7 @@ function chartScene(state) {
   state.ship.x += ux * 38;
   state.ship.y += uy * 38;
   state.ship.trail = [];
-  for (let i = 0; i < 14; i++) {
+  for (let i = 13; i >= 0; i--) {
     state.ship.trail.push({ x: state.ship.x - ux * i * 7.5, y: state.ship.y - uy * i * 7.5 });
   }
 }
@@ -247,8 +247,8 @@ function signalScene(state) {
   state.stats.discoveries = 3;
   state.banner = { text: 'AMBER FRAGMENT RECOVERED', subtext: '4 of 5 — the pulse grows clearer.' };
   state.bannerUntil = 9999;
+  logEntry(state.log, 34, 'Discovery — The Ninth Door', 'A freestanding door in vacuum. It is warm to the touch.', 'discovery');
   logEntry(state.log, 34, 'Amber Fragment recovered', 'Fragment 4 of 5. The pulse grows clearer.', 'fragment');
-  logEntry(state.log, 33, 'Discovery — The Ninth Door', 'A freestanding door in vacuum. It is warm to the touch.', 'discovery');
   // Docked at a station for the final push: the market board prices
   // the three samples in the hold and lists all six upgrades (the
   // deep scanner already fitted), with the last hop to the Signal

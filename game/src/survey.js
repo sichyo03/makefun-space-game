@@ -38,8 +38,8 @@ export function makeTerrain(rng, kind) {
   };
   if (kind === 'ocean') {
     scatter('island', 3, () => ({ x: range(rng, 0.08, 0.62), y: range(rng, 0.4, 0.88), w: range(rng, 0.045, 0.09), h: range(rng, 0.014, 0.028) }));
-    scatter('wave', 14, () => ({ x: range(rng, 0.03, 0.66), y: range(rng, 0.36, 0.95), w: range(rng, 0.04, 0.1), phase: range(rng, 0, 6.28) }));
-    scatter('foam', 10, () => ({ x: range(rng, 0.03, 0.66), y: range(rng, 0.36, 0.95), w: range(rng, 0.02, 0.05) }));
+    scatter('wave', 18, () => ({ x: range(rng, 0.03, 0.66), y: range(rng, 0.36, 0.95), w: range(rng, 0.04, 0.1), phase: range(rng, 0, 6.28) }));
+    scatter('foam', 12, () => ({ x: range(rng, 0.03, 0.66), y: range(rng, 0.36, 0.95), w: range(rng, 0.02, 0.05) }));
   } else if (kind === 'desert') {
     scatter('ridge', 5, () => ({ x: range(rng, 0.02, 0.5), y: range(rng, 0.38, 0.9), w: range(rng, 0.18, 0.34) }));
     scatter('mesa', 3, () => ({ x: range(rng, 0.06, 0.58), y: range(rng, 0.36, 0.6), w: range(rng, 0.08, 0.16), h: range(rng, 0.05, 0.1) }));

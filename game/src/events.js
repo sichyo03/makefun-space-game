@@ -77,9 +77,9 @@ export function recordFragment(log, day, count, needed) {
 }
 
 export function recordArrival(log, day, system) {
-  logEntry(log, day, `Arrived — ${system.name}`, `${system.planets.length} world(s) in reach${system.station ? ' · station services open' : ''}.`, 'info');
+  logEntry(log, day, `Arrived — ${system.name}`, `${system.planets.length} world${system.planets.length === 1 ? '' : 's'} in reach${system.station ? ' · station services open' : ''}.`, 'info');
 }
 
 export function recordSurvey(log, day, planet, samples) {
-  logEntry(log, day, `Survey complete — ${planet.name}`, `${samples} sample(s) aboard. Yield: ${planet.yieldName}.`, 'find');
+  logEntry(log, day, `Survey complete — ${planet.name}`, `${samples} sample${samples === 1 ? '' : 's'} aboard. Yield: ${planet.yieldName}.`, 'find');
 }

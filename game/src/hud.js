@@ -37,7 +37,7 @@ function drawTopBar(ctx, state) {
 
 function gauge(ctx, x, y, w, name, value, max, color) {
   ctx.fillStyle = DIM;
-  ctx.font = 'bold 10px system-ui, sans-serif';
+  ctx.font = 'bold 11px system-ui, sans-serif';
   ctx.fillText(name, x, y);
   ctx.fillStyle = 'rgba(255,255,255,0.12)';
   ctx.fillRect(x, y + 5, w, 9);
@@ -51,7 +51,7 @@ function gauge(ctx, x, y, w, name, value, max, color) {
 
 function stat(ctx, x, y, name, value) {
   ctx.fillStyle = DIM;
-  ctx.font = 'bold 10px system-ui, sans-serif';
+  ctx.font = 'bold 11px system-ui, sans-serif';
   ctx.fillText(name, x, y - 8);
   ctx.fillStyle = INK;
   ctx.font = 'bold 16px system-ui, sans-serif';
@@ -190,12 +190,10 @@ function drawSelection(ctx, state, x, cy, w) {
     ctx.fillText(`At: ${here.name}${here.station ? ' · station' : ''}${here.region ? ` · ${here.region}` : ''}`, x + 16, cy);
     cy += 16;
     ctx.fillStyle = DIM;
-    // The direct reach rides the worlds line: how many other
-    // systems one leg on the fuel aboard can reach from here,
-    // priced by the planner's own routeCost, so the choice set
-    // stands in every frame at no extra panel line.
+    // Direct reach rides the worlds line: systems one leg can reach,
+    // priced by routeCost, at no extra panel line.
     const reach = systemsInReach(state.ship, state.sector, here, state.storm ? state.storm.systemId : null);
-    ctx.fillText(`${here.planets.length} world(s) · ${worldCount(state.sector)} in the Reach${reach ? ` · ${reach.count}/${reach.total} in direct reach` : ''}`, x + 16, cy);
+    ctx.fillText(`${here.planets.length} world${here.planets.length === 1 ? '' : 's'} · ${worldCount(state.sector)} in the Reach${reach ? ` · ${reach.count}/${reach.total} in direct reach` : ''}`, x + 16, cy);
     cy += 16;
   }
   if (state.routeTarget && state.route) {

@@ -121,9 +121,9 @@ function drawChartKey(ctx, chart) {
   const h = 30;
   panel(ctx, x, y, w, h);
   ctx.fillStyle = AMBER;
-  ctx.font = 'bold 10.5px system-ui, sans-serif';
+  ctx.font = 'bold 11px system-ui, sans-serif';
   ctx.fillText('CHART KEY', x + 12, y + 19);
-  ctx.font = '10.5px system-ui, sans-serif';
+  ctx.font = '11px system-ui, sans-serif';
   const widths = entries.map((entry) => 20 + ctx.measureText(entry.text).width);
   const total = widths.reduce((sum, width) => sum + width, 0) + (entries.length - 1) * 8;
   let cx = x + 84 + Math.max(0, (w - 96 - total) / 2);
@@ -148,13 +148,13 @@ function drawKeyGlyph(ctx, entry, x, y) {
     ctx.textAlign = 'center';
     ctx.fillText('?', x, y + 4);
     ctx.textAlign = 'left';
-    ctx.font = '10.5px system-ui, sans-serif';
+    ctx.font = '11px system-ui, sans-serif';
   } else if (entry.glyph === 'anchor') {
     ctx.font = '11px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText('⚓', x, y + 4);
     ctx.textAlign = 'left';
-    ctx.font = '10.5px system-ui, sans-serif';
+    ctx.font = '11px system-ui, sans-serif';
   } else if (entry.glyph === 'ring') {
     ring(ctx, x, y, 5, entry.color);
   } else if (entry.glyph === 'line') {
@@ -170,7 +170,7 @@ function drawKeyGlyph(ctx, entry, x, y) {
     ctx.textAlign = 'center';
     ctx.fillText('⚠', x, y + 4);
     ctx.textAlign = 'left';
-    ctx.font = '10.5px system-ui, sans-serif';
+    ctx.font = '11px system-ui, sans-serif';
   } else if (entry.glyph === 'storm') {
     ctx.lineWidth = 2.2;
     ctx.beginPath();
@@ -239,7 +239,7 @@ function drawStandingsBoard(ctx, state, chart) {
   ctx.fillText('SURVEY STANDINGS', x + 12, y + 20);
   ctx.textAlign = 'right';
   ctx.fillStyle = summary.leadColor;
-  ctx.font = 'bold 10.5px system-ui, sans-serif';
+  ctx.font = 'bold 11px system-ui, sans-serif';
   ctx.fillText(summary.leadText, x + w - 12, y + 20);
   ctx.textAlign = 'left';
   ctx.font = '11.5px system-ui, sans-serif';
@@ -248,7 +248,7 @@ function drawStandingsBoard(ctx, state, chart) {
     ctx.fillText(`${i + 1}. ${row.name} — ${row.sites} sites · ${row.detail}`, x + 12, y + 40 + i * 17);
   });
   ctx.fillStyle = DIM;
-  ctx.font = '10.5px system-ui, sans-serif';
+  ctx.font = '11px system-ui, sans-serif';
   ctx.fillText(summary.claimText, x + 12, y + 76);
 }
 
@@ -323,7 +323,7 @@ export function drawSectorOverview(ctx, state, time) {
   ctx.fillText('SECTOR OVERVIEW', x + 12, y + 20);
   ctx.textAlign = 'right';
   ctx.fillStyle = INK;
-  ctx.font = 'bold 10.5px system-ui, sans-serif';
+  ctx.font = 'bold 11px system-ui, sans-serif';
   ctx.fillText(`${overview.charted}/${overview.total} CHARTED`, x + w - 12, y + 20);
   ctx.textAlign = 'left';
   const mx = x + 14;
@@ -413,9 +413,9 @@ export function chartLabelBoxes(sector, state, time) {
     const isHere = state.ship.atSystem === system.id;
     const isTarget = state.routeTarget && state.routeTarget.id === system.id;
     if (system.charted || isTarget || isHere) {
-      const w = system.name.length * 6.4 + 10;
+      const w = system.name.length * 7 + 10;
       const tall = isHere || isTarget || system.station;
-      boxes.push({ x: system.x - w / 2, y: system.y + 6, w, h: tall ? 44 : 18 });
+      boxes.push({ x: system.x - w / 2, y: system.y + 6, w, h: isHere ? 58 : tall ? 44 : 18 });
     } else {
       boxes.push({ x: system.x - 7, y: system.y + 6, w: 14, h: 16 });
     }
@@ -442,7 +442,7 @@ export function chartLabelBoxes(sector, state, time) {
       const y = home.y + Math.sin(a) * planet.orbit * 1.5;
       const above = index % 2 === 1;
       const nameY = above ? y - r - 6 : y + r + 12;
-      const w = planet.name.length * 5.8 + 8;
+      const w = planet.name.length * 6.4 + 8;
       boxes.push({ x: x - w / 2, y: nameY - 11, w, h: 14 });
       if (planet.surveyed || planet.scanned) {
         boxes.push({ x: x - 34, y: (above ? nameY - 12 : nameY + 12) - 10, w: 68, h: 13 });
@@ -465,7 +465,7 @@ export function priceLabelSpot(a, b, avoid, halfWidth) {
   const px = -dy / len;
   const py = dx / len;
   const fractions = [0.5, 0.36, 0.64, 0.28, 0.72, 0.2, 0.8, 0.12, 0.88];
-  const offsets = [20, -20, 30, -30, 42, -42, 54, -54];
+  const offsets = [20, -20, 30, -30, 42, -42, 54, -54, 66, -66];
   let best = null;
   let bestOverlap = Infinity;
   for (const f of fractions) {
@@ -529,7 +529,7 @@ function drawRoute(ctx, ship, target, route, avoid) {
 function drawTwoHopRoute(ctx, ship, target, plan, avoid) {
   const { stop, leg1, leg2 } = plan.via;
   ctx.strokeStyle = 'rgba(255, 107, 94, 0.35)';
-  ctx.lineWidth = 1.5;
+  ctx.lineWidth = 2;
   ctx.setLineDash([4, 7]);
   ctx.beginPath();
   ctx.moveTo(ship.x, ship.y);
@@ -551,7 +551,7 @@ function drawTwoHopRoute(ctx, ship, target, plan, avoid) {
   ctx.stroke();
   ctx.setLineDash([]);
   ring(ctx, stop.x, stop.y, 13, '#9fd0ff');
-  label(ctx, `REFUEL — ${stop.name}`, stop.x, stop.y - 20, '#9fd0ff', 10);
+  label(ctx, `REFUEL — ${stop.name}`, stop.x, stop.y - 20, '#9fd0ff', 11);
   const legsAvoid = [...(avoid || []), { x: stop.x - 78, y: stop.y - 32, w: 156, h: 14 }];
   legLabel(ctx, ship, stop, leg1, legsAvoid);
   legLabel(ctx, stop, target, leg2, legsAvoid);
@@ -583,34 +583,32 @@ function drawSystem(ctx, system, state, time) {
   if (isHere) ring(ctx, system.x, system.y, 10, '#7fe0a8');
   if (system.signal) {
     ring(ctx, system.x, system.y, 15 + Math.sin(time * 2) * 3, '#ff9d5c');
-    label(ctx, 'SIGNAL', system.x, system.y - 22, '#ff9d5c', 10);
+    label(ctx, 'SIGNAL', system.x, system.y - 22, '#ff9d5c', 11);
   }
   if (system.charted || isTarget || isHere) {
-    label(ctx, system.name, system.x, system.y + 20, isHere ? '#7fe0a8' : INK, 11);
-    // The worlds/surveyed second line is decision detail for the two
-    // systems being weighed — where the ship is, and where it might
-    // go. Printing it under every charted star crowds the chart's
-    // centre into mush; the side panel carries the same counts.
+    // Occupied system: labels drop clear of the hull drawn over them.
+    label(ctx, system.name, system.x, system.y + (isHere ? 29 : 20), isHere ? '#7fe0a8' : INK, 12);
+    // Second line only here/target; panel carries counts.
     if (isHere || isTarget) {
       const surveyed = system.planets.filter((p) => p.surveyed).length;
-      label(ctx, `${system.planets.length} worlds · ${surveyed} surveyed`, system.x, system.y + 33, DIM, 9);
+      label(ctx, `${system.planets.length} world${system.planets.length === 1 ? '' : 's'} · ${surveyed} surveyed`, system.x, system.y + (isHere ? 42 : 33), DIM, 11);
     }
   } else {
-    label(ctx, '?', system.x, system.y + 18, DIM, 11);
+    label(ctx, '?', system.x, system.y + 18, DIM, 12);
   }
-  if (system.station) label(ctx, '⚓ station', system.x, system.y + (isHere || isTarget ? 45 : 33), '#9fd0ff', 9);
+  if (system.station) label(ctx, '⚓ station', system.x, system.y + (isHere ? 54 : isTarget ? 45 : 33), '#9fd0ff', 11);
 }
 
 // A distress beacon on the chart: two pulsing rings in hazard
 // orange around the calling system, so the detour decision is
-// visible in the same frame as the plotted route it competes with.
+// visible beside the plotted route it competes with.
 function drawDistressBeacon(ctx, sector, state, time) {
   const host = sector.systems.find((system) => system.id === state.distress.systemId);
   if (!host) return;
   const pulse = Math.sin(time * 3.2) * 2.5;
   ring(ctx, host.x, host.y, 17 + pulse, '#ff6b5e', 3.2);
   ring(ctx, host.x, host.y, 24 + pulse, 'rgba(255, 157, 92, 0.8)', 2.6);
-  label(ctx, '⚠ DISTRESS', host.x, host.y - 30, '#ff9d5c', 10);
+  label(ctx, '⚠ DISTRESS', host.x, host.y - 30, '#ff9d5c', 11);
 }
 
 // A storm cell on the chart: a slow spiral in pale violet around
@@ -634,7 +632,7 @@ function drawStormCell(ctx, sector, state, time) {
   ctx.beginPath();
   ctx.arc(host.x, host.y, 6.5, spin + 4.4, spin + 7.2);
   ctx.stroke();
-  label(ctx, 'STORM CELL', host.x, host.y - 30, '#a8b8ff', 10);
+  label(ctx, 'STORM CELL', host.x, host.y - 30, '#a8b8ff', 11);
 }
 
 function ring(ctx, x, y, r, color, width = 2) {
@@ -667,7 +665,7 @@ export function drawShip(ctx, ship, time) {
     ctx.globalAlpha = (i / ship.trail.length) * 0.75;
     ctx.fillStyle = '#ffb347';
     ctx.beginPath();
-    ctx.arc(p.x, p.y, 1.6 + (i / ship.trail.length) * 3.6, 0, Math.PI * 2);
+    ctx.arc(p.x, p.y, 2 + (i / ship.trail.length) * 3.6, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.globalAlpha = 1;
@@ -736,7 +734,7 @@ export function drawShip(ctx, ship, time) {
   ctx.arc(10.5, -1.2, 1.5, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
-  label(ctx, 'KESTREL-9', ship.x, ship.y - 24, '#ffd9a0', 10);
+  label(ctx, 'KESTREL-9', ship.x, ship.y - 24, '#ffd9a0', 11);
 }
 
 // The rival ship on the chart: a violet crescent hull with its own
@@ -759,7 +757,7 @@ export function drawRivalShip(ctx, rival, time) {
     ctx.globalAlpha = (i / rival.trail.length) * 0.75;
     ctx.fillStyle = '#e06bd8';
     ctx.beginPath();
-    ctx.arc(p.x, p.y, 1.5 + (i / rival.trail.length) * 3.4, 0, Math.PI * 2);
+    ctx.arc(p.x, p.y, 2 + (i / rival.trail.length) * 3.4, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.globalAlpha = 1;
@@ -807,7 +805,7 @@ export function drawRivalShip(ctx, rival, time) {
   ctx.arc(6, 0, 3.2, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
-  label(ctx, rival.shipName, rival.x, rival.y - 28, '#f0a8ec', 10);
+  label(ctx, rival.shipName, rival.x, rival.y - 28, '#f0a8ec', 11);
 }
 
 // The drift made visible: while the ship is under way, a pale vector
@@ -872,8 +870,8 @@ function drawScanPulse(ctx, ship, pulse) {
   ctx.beginPath();
   ctx.arc(ship.x, ship.y, r * 0.62, 0, Math.PI * 2);
   ctx.stroke();
-  ctx.lineWidth = 1.8;
-  ctx.strokeStyle = `rgba(150, 240, 185, ${pulse * 0.4})`;
+  ctx.lineWidth = 2.4;
+  ctx.strokeStyle = `rgba(150, 240, 185, ${pulse * 0.55})`;
   ctx.beginPath();
   ctx.arc(ship.x, ship.y, r * 0.34, 0, Math.PI * 2);
   ctx.stroke();
@@ -924,9 +922,9 @@ export function drawPlanetOrbit(ctx, system, time) {
     // "unscanned" tags is noise the side panel already answers.
     const above = index % 2 === 1;
     const nameY = above ? y - r - 6 : y + r + 12;
-    label(ctx, planet.name, x, nameY, INK, 10);
+    label(ctx, planet.name, x, nameY, INK, 11);
     if (planet.surveyed || planet.scanned) {
-      label(ctx, planet.surveyed ? 'surveyed ✓' : `scanned ${planet.scanned}/3`, x, above ? nameY - 12 : nameY + 12, planet.surveyed ? '#7fe0a8' : DIM, 9);
+      label(ctx, planet.surveyed ? 'surveyed ✓' : `scanned ${planet.scanned}/3`, x, above ? nameY - 12 : nameY + 12, planet.surveyed ? '#7fe0a8' : DIM, 11);
     }
   });
 }
@@ -940,10 +938,13 @@ export function drawSurface(ctx, surface, time) {
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, VIEW.width, VIEW.height * 0.34);
   ctx.fillStyle = light;
+  ctx.shadowColor = light;
+  ctx.shadowBlur = 26;
   ctx.globalAlpha = 0.85;
   ctx.beginPath();
   ctx.arc(VIEW.width * 0.6, 108, 34, 0, Math.PI * 2);
   ctx.fill();
+  ctx.shadowBlur = 0;
   ctx.globalAlpha = 1;
   const ground = ctx.createLinearGradient(0, VIEW.height * 0.3, 0, VIEW.height);
   ground.addColorStop(0, mid);
@@ -1018,15 +1019,15 @@ function drawOceanTerrain(ctx, surface, time) {
     } else if (f.type === 'wave') {
       const drift = Math.sin(time * 0.9 + f.phase) * 4;
       const w = f.w * VIEW.width;
-      ctx.strokeStyle = 'rgba(230, 244, 251, 0.5)';
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = 'rgba(230, 244, 251, 0.75)';
+      ctx.lineWidth = 2.4;
       ctx.beginPath();
       ctx.ellipse(x + drift, y, w * 0.5, w * 0.13, 0, Math.PI * 1.06, Math.PI * 1.94);
       ctx.stroke();
     } else if (f.type === 'foam') {
       const w = f.w * VIEW.width;
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.7)';
-      ctx.lineWidth = 1.6;
+      ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.ellipse(x, y, w * 0.5, w * 0.15, 0, Math.PI * 1.1, Math.PI * 1.9);
       ctx.stroke();
@@ -1315,7 +1316,7 @@ function drawSite(ctx, site, time) {
 function drawRover(ctx, rover, time) {
   const x = rover.x * VIEW.width;
   const y = rover.y * VIEW.height;
-  // Drawn at survey scale, not map scale: a 42x26 hull with a dark rim
+  // Drawn at survey scale, not map scale: a 56x34 hull with a dark rim
   // (the same separation stroke the ship carries), six fat wheels, a
   // sensor mast and a blinking beacon, so the rover reads as a known
   // silhouette in the small contact-sheet cell instead of a speck.
@@ -1323,35 +1324,35 @@ function drawRover(ctx, rover, time) {
   ctx.translate(x, y);
   ctx.rotate(rover.angle);
   ctx.fillStyle = '#22314a';
-  ctx.fillRect(-21, -13, 42, 26);
+  ctx.fillRect(-28, -17, 56, 34);
   ctx.fillStyle = '#dfe9f5';
-  ctx.fillRect(-16, -10, 32, 20);
+  ctx.fillRect(-21, -13, 42, 26);
   ctx.fillStyle = '#ffb347';
-  ctx.fillRect(3, -6, 11, 12);
+  ctx.fillRect(4, -8, 15, 16);
   ctx.strokeStyle = 'rgba(4,8,18,0.85)';
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 2.5;
   ctx.lineJoin = 'round';
-  ctx.strokeRect(-21, -13, 42, 26);
+  ctx.strokeRect(-28, -17, 56, 34);
   ctx.strokeStyle = '#9fb4cc';
   ctx.lineWidth = 2.4;
   ctx.beginPath();
-  ctx.moveTo(-12, 0);
-  ctx.lineTo(-22, 0);
+  ctx.moveTo(-16, 0);
+  ctx.lineTo(-30, 0);
   ctx.stroke();
   ctx.fillStyle = '#101828';
-  for (const wx of [-14, 0, 14]) {
+  for (const wx of [-19, 0, 19]) {
     ctx.beginPath();
-    ctx.arc(wx, -14, 5, 0, Math.PI * 2);
-    ctx.arc(wx, 14, 5, 0, Math.PI * 2);
+    ctx.arc(wx, -19, 6.5, 0, Math.PI * 2);
+    ctx.arc(wx, 19, 6.5, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.restore();
   const blink = Math.sin(time * 4) > 0;
   ctx.fillStyle = blink ? '#ff6b5e' : '#7a2c22';
   ctx.beginPath();
-  ctx.arc(x - 9, y - 19, 3.6, 0, Math.PI * 2);
+  ctx.arc(x - 12, y - 25, 4.5, 0, Math.PI * 2);
   ctx.fill();
-  label(ctx, 'ROVER', x, y - 27, '#ffd9a0', 11);
+  label(ctx, 'ROVER', x, y - 34, '#ffd9a0', 12);
 }
 
 export function drawTitle(ctx, stars, time, sector, expedition, daily) {
@@ -1463,7 +1464,7 @@ export function drawDiscoveryCard(ctx, card, time) {
   const h = 420;
   panel(ctx, x, y, w, h);
   ctx.strokeStyle = AMBER;
-  ctx.lineWidth = 1.6;
+  ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.roundRect(x + 6, y + 6, w - 12, h - 12, 6);
   ctx.stroke();
@@ -1481,7 +1482,7 @@ export function drawDiscoveryCard(ctx, card, time) {
     ctx.fillText(line, VIEW.width / 2, y + 252 + i * 21);
   });
   ctx.strokeStyle = LINE;
-  ctx.lineWidth = 1;
+  ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.moveTo(x + 60, y + 312);
   ctx.lineTo(x + w - 60, y + 312);
