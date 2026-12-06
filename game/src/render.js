@@ -441,7 +441,8 @@ export function chartLabelBoxes(sector, state, time) {
       const x = home.x + Math.cos(a) * planet.orbit * 2.5;
       const y = home.y + Math.sin(a) * planet.orbit * 1.5;
       const above = index % 2 === 1;
-      const nameY = above ? y - r - 6 : y + r + 12;
+      const by = y + r + 12;
+      const nameY = above ? y - r - 6 : by > home.y + 16 && by < home.y + 60 && Math.abs(x - home.x) < 90 ? by + 14 : by;
       const w = planet.name.length * 6.4 + 8;
       boxes.push({ x: x - w / 2, y: nameY - 11, w, h: 14 });
       if (planet.surveyed || planet.scanned) {
@@ -643,10 +644,8 @@ function ring(ctx, x, y, r, color, width = 2) {
   ctx.stroke();
 }
 
-// Every chart label carries a dark halo: names sit over star glows,
-// orbit rings and route lines, and the halo keeps them readable when
-// the frame is shrunk — the captain reads the chart at a glance, and
-// so does anyone looking at a screenshot of it.
+// Every chart label carries a dark halo so names stay readable
+// over glows, rings and route lines when the frame is shrunk.
 function label(ctx, text, x, y, color, size) {
   ctx.font = `${size}px system-ui, sans-serif`;
   ctx.textAlign = 'center';
@@ -673,21 +672,24 @@ export function drawShip(ctx, ship, time) {
   ctx.save();
   ctx.translate(ship.x, ship.y);
   ctx.rotate(ship.angle);
-  const flicker = 10 + Math.sin(time * 18) * 4;
-  ctx.fillStyle = '#ff9d3c';
-  ctx.beginPath();
-  ctx.moveTo(-15, 0);
-  ctx.lineTo(-15 - flicker, 5);
-  ctx.lineTo(-15 - flicker, -5);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle = '#ffcf8a';
-  ctx.beginPath();
-  ctx.moveTo(-15, 0);
-  ctx.lineTo(-15 - flicker * 0.55, 2.6);
-  ctx.lineTo(-15 - flicker * 0.55, -2.6);
-  ctx.closePath();
-  ctx.fill();
+  // Exhaust only under way: parked, it paints over the name line below.
+  if (Math.hypot(ship.vx, ship.vy) >= 0.05) {
+    const flicker = 10 + Math.sin(time * 18) * 4;
+    ctx.fillStyle = '#ff9d3c';
+    ctx.beginPath();
+    ctx.moveTo(-15, 0);
+    ctx.lineTo(-15 - flicker, 5);
+    ctx.lineTo(-15 - flicker, -5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#ffcf8a';
+    ctx.beginPath();
+    ctx.moveTo(-15, 0);
+    ctx.lineTo(-15 - flicker * 0.55, 2.6);
+    ctx.lineTo(-15 - flicker * 0.55, -2.6);
+    ctx.closePath();
+    ctx.fill();
+  }
   ctx.fillStyle = '#dfe9f5';
   ctx.beginPath();
   ctx.moveTo(22, 0);
@@ -701,9 +703,7 @@ export function drawShip(ctx, ship, time) {
   ctx.lineTo(6, -5.5);
   ctx.closePath();
   ctx.fill();
-  // A dark rim on the hull: the ship flies over orbit rings, scan
-  // rings and star glows, and the outline keeps the silhouette
-  // separate from all of them at a glance.
+  // Dark rim: keeps the silhouette separate over rings and glows.
   ctx.strokeStyle = 'rgba(4, 8, 18, 0.85)';
   ctx.lineWidth = 2;
   ctx.lineJoin = 'round';
@@ -915,13 +915,11 @@ export function drawPlanetOrbit(ctx, system, time) {
       ctx.ellipse(x, y, r * 1.7, r * 0.45, -0.3, 0, Math.PI * 2);
       ctx.stroke();
     }
-    // Planet labels alternate above and below their world so four
-    // names in one system spread vertically instead of stacking into
-    // the neighbouring systems' labels. The scan-state line prints
-    // only once there is a state worth reporting — a row of
-    // "unscanned" tags is noise the side panel already answers.
+    // Labels alternate above/below their world; a below-label that
+    // would land on the system's own name lines steps further south.
     const above = index % 2 === 1;
-    const nameY = above ? y - r - 6 : y + r + 12;
+    const by = y + r + 12;
+    const nameY = above ? y - r - 6 : by > system.y + 16 && by < system.y + 60 && Math.abs(x - system.x) < 90 ? by + 14 : by;
     label(ctx, planet.name, x, nameY, INK, 11);
     if (planet.surveyed || planet.scanned) {
       label(ctx, planet.surveyed ? 'surveyed ✓' : `scanned ${planet.scanned}/3`, x, above ? nameY - 12 : nameY + 12, planet.surveyed ? '#7fe0a8' : DIM, 11);

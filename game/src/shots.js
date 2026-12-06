@@ -171,6 +171,8 @@ function chartScene(state) {
   const planet = from.planets[0];
   planet.sites = stagedHomeSites();
   planet.scanned = 3;
+  // Home world staged SW, clear of the nose.
+  planet.phase -= 2.98;
   state.selectedPlanet = planet;
   state.planetFacts = [
     `${planet.label}`,
@@ -179,15 +181,14 @@ function chartScene(state) {
     `hazard class ${planet.hazard}`,
   ];
   state.scanPulse = 0.65;
-  state.ship.angle = -0.45;
+  state.ship.angle = -0.69;
   // Caught just after departure, still drifting out of the home system:
   // the velocity vector ahead of the nose reads thrust-and-drift in the
   // cover frame, and the trail behind agrees with it. The hull sits a
   // short run out along its own velocity — clear of the home star's
-  // glow and name label — so the silhouette reads as a ship under way
-  // rather than a mark stamped over the star it just left.
-  state.ship.vx = 6.5;
-  state.ship.vy = -3.2;
+  // glow and name label, so the silhouette reads under way.
+  state.ship.vx = 5.6;
+  state.ship.vy = -4.6;
   const speed = Math.hypot(state.ship.vx, state.ship.vy);
   const ux = state.ship.vx / speed;
   const uy = state.ship.vy / speed;
@@ -249,15 +250,15 @@ function signalScene(state) {
   state.bannerUntil = 9999;
   logEntry(state.log, 34, 'Discovery — The Ninth Door', 'A freestanding door in vacuum. It is warm to the touch.', 'discovery');
   logEntry(state.log, 34, 'Amber Fragment recovered', 'Fragment 4 of 5. The pulse grows clearer.', 'fragment');
-  // Docked at a station for the final push: the market board prices
-  // the three samples in the hold and lists all six upgrades (the
-  // deep scanner already fitted), with the last hop to the Signal
-  // Source plotted from the dock.
+  // Docked for the final push: market board + six upgrades in the
+  // panel, last hop to the Signal Source plotted from the dock.
   const dock = state.sector.systems.find((s) => s.name === 'Tallow Prime' && s.station)
     || state.sector.systems.find((s) => s.station && s.id !== state.ship.atSystem)
     || systemById(state.sector, state.ship.atSystem);
   dock.charted = true;
   dock.visited = true;
+  // Inner world staged east so disc + name clear the parked hull.
+  dock.planets[0].phase += 1.86;
   state.ship.x = dock.x;
   state.ship.y = dock.y;
   state.ship.atSystem = dock.id;

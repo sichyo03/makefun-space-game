@@ -252,7 +252,7 @@ function drawSelection(ctx, state, x, cy, w) {
       cy += 16;
     }
     ctx.fillStyle = INK;
-    ctx.fillText(planet.surveyed ? 'Surveyed ✓' : 'ENTER — land & survey', x + 16, cy);
+    ctx.fillText(planet.surveyed ? 'Surveyed ✓' : state.mode === 'surface' ? 'ENTER — lift off' : 'ENTER — land & survey', x + 16, cy);
     cy += 16;
   }
   if (here && here.station && state.mode === 'chart') {
@@ -261,10 +261,8 @@ function drawSelection(ctx, state, x, cy, w) {
     ctx.font = 'bold 12px system-ui, sans-serif';
     ctx.fillText('STATION SERVICES — [F] refuel · [R] repair · [1-6] upgrades', x + 16, cy);
     cy += 16;
-    // The market board: what the hold will fetch here, priced item
-    // by item in two lines, so a docked captain reads the value of
-    // the cargo before choosing between refuel, repair and the
-    // next upgrade — without pushing the discovery log off-panel.
+    // The market board: the hold priced item by item in two lines,
+    // so the dock decision is read before refuel or upgrade.
     ctx.font = '11.5px system-ui, sans-serif';
     const cargo = state.ship.cargo;
     if (cargo.length) {
