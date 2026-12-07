@@ -617,7 +617,7 @@ standing beside the completed count.
 
 The chart itself carries the survey standings in its lower-left
 corner: both captains ranked by sites claimed (the leader first,
-with the margin — "YOU LEAD BY 2"), each with her worked-world
+with the margin — "YOU LEAD BY 2"), each with her worked-system
 tally, the rival's current heading, and her last claim named
 with its day. The objectives' race line stays the at-a-glance
 summary; the standings board is the detail behind it, so the
@@ -717,7 +717,8 @@ seeded moment: a mid-expedition state (day 34, fuel 20, hull 84,
 scanner installed, seven systems charted, five seeded log entries)
 dressed per scene — a two-hop refuel route to Vigil and a fully
 scanned planet for the chart shot, a rover mid-survey with one site already collected
-for the survey shot, a fragment banner, a dock at Tallow Prime
+for the survey shot, and, twelve days on (day 46, four fragments,
+four discoveries), a fragment banner, a dock at Tallow Prime
 with the station market board pricing the hold, and the final
 hop to the Signal Source plotted for the signal shot. The file `shots.json` maps the four
 submitted screenshots to their queries (all at seed 7), so anyone
@@ -730,6 +731,18 @@ sector generation, so their surfaces and starfields are stable
 too. The only non-deterministic input left in the game is the
 frame clock, which affects animation phase (twinkling stars,
 pulsing rings) but never game state.
+
+A second subtlety: the scan pulses are animations that decay in
+real time (0.9/s), so a staged pulse could die before the
+shutter and the submitted frame would show no scan at all. In a
+`?shot=` scene the pulses hold their staged phase instead — the
+update loop skips the decay when a shot is staged, while live
+play decays exactly as before. And the pulses are drawn before
+the labels they would cross (the chart pulse before the routes
+and systems, the surface ring before the rover), so a ping passes
+behind the haloed names instead of striking through them: the
+chart shot holds its 0.65 pulse and the survey shot its 0.75
+ring, and every label stays clean.
 
 ## 16. Module map
 
@@ -764,8 +777,10 @@ The seventeen modules under `game/src/` each own one concern:
   press queues, mouse position, canvas coordinate scaling.
   Owns no game rules.
 - `render.js` — all canvas drawing: backdrop and starfield,
-  chart, routes, systems, ship, scan pulse, planet orbits,
-  surfaces, rover, title and end screens, panels and labels.
+  chart, planet-orbit ellipses (drawn before the chart, so a
+  ring passes behind the haloed labels), routes, systems,
+  ship, scan pulse, planet discs and names, surfaces, rover,
+  title and end screens, panels and labels.
   Reads state, never changes it (except caching planet screen
   positions for hit-testing).
 - `hud.js` — the top bar gauges, objectives, guild contracts
@@ -947,7 +962,7 @@ them:
   surface survey is never punished from off-screen.
 - **Survey standings.** Shipped 2026-12-05: the chart's
   lower-left corner ranks both captains by sites claimed —
-  leader first with the margin, worked-world tallies, the
+  leader first with the margin, worked-system tallies, the
   rival's heading and her last claim with its day — so the race
   behind the objectives' one-line summary is readable in full
   in every chart frame.

@@ -105,10 +105,8 @@ function stageRival(state) {
   logEntry(state.log, 33, 'Rival claim — RV DUSKWING', 'Capt. I. Marsh surveyed the derelict wreck on Sorrel II first.', 'rival');
 }
 
-// An open distress call at day 34: a freighter at Halcyon (charted,
-// a station, clear of the plotted Vigil route) paying 130 cr to
-// whoever answers before day 47 — the detour decision riding the
-// same frames as the route it competes with.
+// An open distress call at day 34: a freighter at Halcyon paying
+// 130 cr to whoever answers before day 47.
 function stageDistress(state) {
   const host = state.sector.systems.find((system) => system.name === 'Halcyon' && system.charted)
     || state.sector.systems.find((system) => system.charted && system.id !== state.ship.atSystem && !system.signal);
@@ -118,13 +116,8 @@ function stageDistress(state) {
     'A freighter is calling for aid. Answer before day 47 for 130 cr.', 'distress');
 }
 
-// A storm cell at day 34: solar weather sitting over Umbral Post
-// (charted, no station, clear of the plotted Vigil route, of the
-// Halcyon distress call and of every second-line label) until
-// day 48 — priced weather riding the same frames as the routes
-// it could reroute, without moving a single staged price. Logged
-// on day 33, before the day-34 distress call is staged, so the
-// panel still reads newest-first.
+// A storm cell at day 34 over Umbral Post until day 48 — priced
+// weather riding the same frames as the routes it could reroute.
 function stageStorm(state) {
   const host = state.sector.systems.find((system) => system.name === 'Umbral Post' && system.charted)
     || state.sector.systems.find((system) => system.charted && !system.station && !system.signal
@@ -145,11 +138,7 @@ function stageFeats(state) {
 }
 
 // The home world's three staged sites, shared by the chart and
-// survey scenes: the chart frame prints the count in its planet
-// facts and the survey frame lands on the same world, so both
-// screenshots must name the same number or the frames disagree
-// about one planet. One taken beside the rover's track, one
-// waiting, one already claimed by the rival.
+// survey scenes, so both frames name the same number of sites.
 export function stagedHomeSites() {
   return [
     { kind: 'ruins', label: 'Amber ruins', sample: 'etched tablet', value: 65, fuel: 0, x: 0.28, y: 0.54, taken: true },
@@ -181,12 +170,8 @@ function chartScene(state) {
     `hazard class ${planet.hazard}`,
   ];
   state.scanPulse = 0.65;
-  state.ship.angle = -0.69;
-  // Caught just after departure, still drifting out of the home system:
-  // the velocity vector ahead of the nose reads thrust-and-drift in the
-  // cover frame, and the trail behind agrees with it. The hull sits a
-  // short run out along its own velocity — clear of the home star's
-  // glow and name label, so the silhouette reads under way.
+  // Caught just after departure, 38 px out, nose/vector/trail all
+  // aimed along leg 1 of the plotted refuel chain.
   state.ship.vx = 5.6;
   state.ship.vy = -4.6;
   const speed = Math.hypot(state.ship.vx, state.ship.vy);
@@ -194,20 +179,25 @@ function chartScene(state) {
   const uy = state.ship.vy / speed;
   state.ship.x += ux * 38;
   state.ship.y += uy * 38;
+  const stop = plan.via ? plan.via.stop : null;
+  const leg = stop ? Math.atan2(stop.y - state.ship.y, stop.x - state.ship.x) : -0.69;
+  const lx = Math.cos(leg);
+  const ly = Math.sin(leg);
+  state.ship.angle = leg;
+  state.ship.vx = lx * speed;
+  state.ship.vy = ly * speed;
   state.ship.trail = [];
   for (let i = 13; i >= 0; i--) {
-    state.ship.trail.push({ x: state.ship.x - ux * i * 7.5, y: state.ship.y - uy * i * 7.5 });
+    state.ship.trail.push({ x: state.ship.x - lx * i * 7.5, y: state.ship.y - ly * i * 7.5 });
   }
 }
 
 function surveyScene(state, rng) {
   const system = state.currentSystem;
   const planet = system.planets[0];
-  // Stage three sites inside the visible frame (the side panel covers
-  // x > 0.68): one already collected beside the rover's track, two
-  // still waiting — the survey loop mid-action on an ocean shore.
-  // The same staged list the chart scene prints, so the two frames
-  // agree on this world's site count.
+  // Three sites inside the visible frame (the side panel covers
+  // x > 0.68), from the list the chart scene prints, so the two
+  // frames agree on this world's site count.
   planet.sites = stagedHomeSites();
   planet.scanned = 3;
   state.selectedPlanet = planet;
@@ -217,7 +207,7 @@ function surveyScene(state, rng) {
   const surface = state.surface;
   surface.rover.x = 0.42;
   surface.rover.y = 0.66;
-  surface.rover.angle = -0.7;
+  surface.rover.angle = -2.44;
   surface.rover.track = [];
   for (let i = 0; i < 40; i++) {
     surface.rover.track.push({ x: 0.5 - i * 0.002, y: 0.78 - i * 0.003 });
@@ -243,13 +233,15 @@ function discoveryScene(state) {
 }
 
 function signalScene(state) {
+  // Twelve days on from the day-34 frames: the final push.
+  state.day = 46;
   state.ship.fragments = 4;
-  state.feats.earned.push('fragment-bearer');
-  state.stats.discoveries = 3;
+  state.feats.earned.push('fragment-bearer', 'discovery-keeper');
+  state.stats.discoveries = 4;
   state.banner = { text: 'AMBER FRAGMENT RECOVERED', subtext: '4 of 5 — the pulse grows clearer.' };
   state.bannerUntil = 9999;
-  logEntry(state.log, 34, 'Discovery — The Ninth Door', 'A freestanding door in vacuum. It is warm to the touch.', 'discovery');
-  logEntry(state.log, 34, 'Amber Fragment recovered', 'Fragment 4 of 5. The pulse grows clearer.', 'fragment');
+  logEntry(state.log, 46, 'Discovery — The Ninth Door', 'A freestanding door in vacuum. It is warm to the touch.', 'discovery');
+  logEntry(state.log, 46, 'Amber Fragment recovered', 'Fragment 4 of 5. The pulse grows clearer.', 'fragment');
   // Docked for the final push: market board + six upgrades in the
   // panel, last hop to the Signal Source plotted from the dock.
   const dock = state.sector.systems.find((s) => s.name === 'Tallow Prime' && s.station)
@@ -265,7 +257,7 @@ function signalScene(state) {
   state.currentSystem = dock;
   state.selectedPlanet = null;
   state.planetFacts = [];
-  logEntry(state.log, 34, `Docked — ${dock.name}`, 'Station services open; manifest priced.', 'info');
+  logEntry(state.log, 46, `Docked — ${dock.name}`, 'Station services open; manifest priced.', 'info');
   const from = systemById(state.sector, state.ship.atSystem);
   const target = state.sector.systems[state.sector.systems.length - 1];
   const plan = planRoute(state.ship, state.sector, from, target, state.storm ? state.storm.systemId : null);

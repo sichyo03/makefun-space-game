@@ -1,6 +1,4 @@
-// The heads-up display: ship gauges (fuel, hull, credits, day, cargo),
-// the selected-system readout with route costs, mission objectives, and
-// the discovery log — the numbers a captain steers by, always on screen.
+// HUD: gauges, route readout, objectives, log — always on screen.
 
 import { VIEW, MISSION_DAYS, FRAGMENTS_TO_WIN, UPGRADES } from './config.js';
 import { panel, INK, DIM, AMBER } from './render.js';
@@ -32,6 +30,7 @@ function drawTopBar(ctx, state) {
   stat(ctx, 748, 34, 'DAY', `${state.day} / ${MISSION_DAYS}`);
   stat(ctx, 856, 34, 'CARGO', `${ship.cargo.length} / ${ship.cargoMax}`);
   stat(ctx, 962, 34, 'FRAGMENTS', `${ship.fragments} / ${FRAGMENTS_TO_WIN}`);
+  fragmentPips(ctx, ship.fragments);
   stat(ctx, 1086, 34, 'CHARTED', `${chartedCount(state.sector)} / ${state.sector.systems.length}`);
 }
 
@@ -56,6 +55,18 @@ function stat(ctx, x, y, name, value) {
   ctx.fillStyle = INK;
   ctx.font = 'bold 16px system-ui, sans-serif';
   ctx.fillText(value, x, y + 12);
+}
+
+// Win goal as picture: amber diamonds fill as fragments land.
+function fragmentPips(ctx, have) {
+  for (let i = 0; i < FRAGMENTS_TO_WIN; i++) {
+    const cx = 1014 + i * 13, cy = 41;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - 6); ctx.lineTo(cx + 5, cy); ctx.lineTo(cx, cy + 6); ctx.lineTo(cx - 5, cy);
+    ctx.closePath();
+    if (i < have) { ctx.fillStyle = AMBER; ctx.fill(); }
+    else { ctx.strokeStyle = DIM; ctx.lineWidth = 1.4; ctx.stroke(); }
+  }
 }
 
 function drawSidePanel(ctx, state) {
@@ -107,16 +118,12 @@ function drawObjectives(ctx, state, x, cy, w) {
   return cy + 6;
 }
 
-// The guild's open contracts, between the objectives and the route
-// readout: each line names the work, the progress and the reward,
-// so the next route is plotted against a price, not a hunch.
+// Guild contracts: work, progress, reward — priced before plotting.
 function drawContracts(ctx, state, x, cy, w) {
   ctx.fillStyle = AMBER;
   ctx.font = 'bold 13px system-ui, sans-serif';
   ctx.fillText('GUILD CONTRACTS', x + 16, cy);
-  // The captain's guild standing rides the same baseline,
-  // right-aligned, so the tier the paid work has earned costs the
-  // panel no extra line.
+  // Standing rides the header baseline: no extra panel line.
   const standing = standingLine(state.contracts);
   if (standing) {
     ctx.fillStyle = '#9fd0ff';
@@ -146,10 +153,7 @@ function drawSelection(ctx, state, x, cy, w) {
   ctx.font = 'bold 13px system-ui, sans-serif';
   ctx.fillText('NAVIGATION', x + 16, cy);
   // The fuel reserve rides the header baseline, right-aligned: the
-  // cheapest leg back to a station and the spare above it, priced
-  // by the planner's own routeCost, so the burn-or-keep decision
-  // stands in every frame at no extra panel line. Under way it
-  // reads from the destination — the spare waiting on arrival.
+  // cheapest leg back to a station and the spare above it.
   const reserveFrom = state.flight ? state.flight.to : state.currentSystem;
   const reserve = fuelReserve(state.ship, state.sector, reserveFrom, state.storm ? state.storm.systemId : null);
   if (reserve) {
@@ -323,7 +327,8 @@ export function drawControlsHint(ctx, text) {
 
 export function drawBanner(ctx, text, subtext) {
   const cx = 452;
-  panel(ctx, cx - 300, 120, 600, 92);
+  // Solid fill: the reach ring runs behind this panel.
+  panel(ctx, cx - 300, 120, 600, 92, '#0a1220');
   ctx.textAlign = 'center';
   ctx.fillStyle = AMBER;
   ctx.font = 'bold 26px Georgia, serif';

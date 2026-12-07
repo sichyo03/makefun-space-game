@@ -8,7 +8,7 @@ import { generateSector, systemById } from './sector.js';
 import { makeShip, planRoute, planReachable, beginFlight, stepFlight, addCargo, sellCargo, buyUpgrade } from './ship.js';
 import { makeSurface, driveRover, nearestSite, collectSite, surfaceProgress, scanPlanet } from './survey.js';
 import { makeLog, logEntry, rollVoyageEvent, recordDiscovery, recordFragment, recordArrival, recordSurvey, applyDiscoveryEffect } from './events.js';
-import { drawBackdrop, drawChart, drawPlanetOrbit, drawSurface, drawSectorOverview, drawTitle, drawEnd, drawDiscoveryCard, makeStars } from './render.js';
+import { drawBackdrop, drawChart, drawPlanetOrbit, drawPlanetOrbits, drawSurface, drawSectorOverview, drawTitle, drawEnd, drawDiscoveryCard, makeStars } from './render.js';
 import { drawHud, drawControlsHint, drawBanner } from './hud.js';
 import { makeInput, takeClicks, takePresses } from './input.js';
 import { scanPing, discoveryChime, thrustHum, warningBuzz, collectBlip, arrivalChord } from './audio.js';
@@ -108,8 +108,13 @@ requestAnimationFrame(frame);
 function update(dt) {
   const clicks = takeClicks(input);
   const presses = takePresses(input);
-  if (state.scanPulse > 0) state.scanPulse = Math.max(0, state.scanPulse - dt * 0.9);
-  if (state.surface && state.surface.scanRing > 0) state.surface.scanRing = Math.max(0, state.surface.scanRing - dt * 0.9);
+  // Staged ?shot= frames are frozen moments: their scan pulses hold
+  // the staged phase instead of decaying before the shutter. Live
+  // play (no ?shot=) decays exactly as before.
+  if (!params.get('shot')) {
+    if (state.scanPulse > 0) state.scanPulse = Math.max(0, state.scanPulse - dt * 0.9);
+    if (state.surface && state.surface.scanRing > 0) state.surface.scanRing = Math.max(0, state.surface.scanRing - dt * 0.9);
+  }
   // The rival works while the chart is up — including under way —
   // and holds her position while the rover is down, so a careful
   // surface survey is never punished from off-screen.
@@ -424,8 +429,9 @@ function draw() {
     drawControlsHint(ctx, `SURVEY ${state.surface.planet.name} · sites ${progress.taken}/${progress.total} · WASD/arrows drive · E collect · ENTER lift off${state.surface.message ? ' · ' + state.surface.message : ''}`);
   } else {
     drawBackdrop(ctx, stars, state.time);
+    if (state.currentSystem && !state.flight) drawPlanetOrbits(ctx, state.currentSystem);
     drawChart(ctx, state.sector, state, state.time);
-    if (state.currentSystem && !state.flight) drawPlanetOrbit(ctx, state.currentSystem, state.time);
+    if (state.currentSystem && !state.flight) drawPlanetOrbit(ctx, state.currentSystem, state.time, state.sector);
     drawHud(ctx, state);
     drawControlsHint(ctx, state.flight
       ? `EN ROUTE to ${state.flight.to.name} · ${state.flight.cost.fuel.toFixed(1)} fuel · ${state.flight.cost.days} days`

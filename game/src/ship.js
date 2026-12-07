@@ -56,12 +56,9 @@ export function canAffordRoute(ship, cost) {
   return ship.fuel >= cost.fuel;
 }
 
-// The route planner: prices the direct leg and, alongside it, the best
-// two-hop alternative through a station — leg one on the fuel already
-// aboard, a refuel at the stop (priced at the station's rate), then leg
-// two on a full tank. A far system the tanks cannot reach directly can
-// still be reached in two hops, and the planner shows both prices so
-// the captain chooses with the numbers in front of them.
+// The route planner: prices the direct leg and the best two-hop
+// alternative through a station, so the captain chooses with
+// the numbers in front of them.
 export function planRoute(ship, sector, from, to, stormId = null) {
   const directCost = routeCost(ship, from, to, stormId);
   const direct = { cost: directCost, affordable: canAffordRoute(ship, directCost) };
@@ -88,15 +85,9 @@ export function planReachable(plan) {
   return plan.direct.affordable || plan.via !== null;
 }
 
-// The fuel reserve: the cheapest direct leg from here to a station —
-// the fuel that must stay in the tanks if the captain is ever to
-// refuel again — priced exactly as the planner prices it, lane,
-// engine and storm included, so the reserve and the plotted legs
-// can never disagree. Spare is what sits above the reserve: the
-// fuel the next decision may actually spend. A negative spare is
-// the stranding warning read before the burn, not after it: tanks
-// dry away from a station ends the expedition. Docked at a station
-// the reserve is zero and the whole tank is spare.
+// The fuel reserve: the cheapest direct leg from here to a station,
+// priced exactly as the planner prices it, so the reserve and the
+// plotted legs can never disagree. Spare is what sits above it.
 export function fuelReserve(ship, sector, from, stormId = null) {
   if (!from) return null;
   if (from.station) {
@@ -117,13 +108,8 @@ export function fuelReserve(ship, sector, from, stormId = null) {
 }
 
 // The direct reach: how many other systems the fuel aboard can
-// reach in one leg from here — the choice set the next burn is
-// picked from — priced by routeCost exactly as plotted legs are,
-// lane, engine and storm included, so the count and the planner
-// can never disagree. Refuel hops reach further and the planner
-// prices those per target; this counts only what the tanks
-// already hold. Beside the fuel reserve it brackets the burn:
-// the reserve is what must stay, the reach is what may go.
+// reach in one leg from here, priced by routeCost exactly as
+// plotted legs are, so the count and the planner never disagree.
 export function systemsInReach(ship, sector, from, stormId = null) {
   if (!from) return null;
   let count = 0;
